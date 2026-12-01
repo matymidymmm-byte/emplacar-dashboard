@@ -113,6 +113,8 @@ useEffect(() => {
     const [mostrarRecebimentosAntigos, setMostrarRecebimentosAntigos] =
       useState(false);
     const [mostrarCartoesAReceber, setMostrarCartoesAReceber] = useState(false);
+    const [mostrarHistoricoCartoes, setMostrarHistoricoCartoes] = useState(false);
+    const [historicoCartoesSelecionados, setHistoricoCartoesSelecionados] = useState([]);
     const [cartaoSelecionado, setCartaoSelecionado] = useState(null);
   const [modalCartaoAberto, setModalCartaoAberto] = useState(false);
   const [dataRecebimentoCartao, setDataRecebimentoCartao] = useState("");
@@ -970,13 +972,15 @@ function executarConferenciaExcel(origemAtual = null) {
     ),
   ].sort();
 
-  const cartoesPendentesFiltrados = mesCartoesFiltro
+  const cartoesFiltrados = mesCartoesFiltro
     ? cartoesPendentesLiquidacao.filter(
         (entrada) =>
           String(entrada.dataPagamento || entrada.data || "").slice(0, 7) ===
           mesCartoesFiltro
       )
     : cartoesPendentesLiquidacao;
+  const cartoesPendentesFiltrados = cartoesFiltrados.filter(x => !x.recebimentoCartaoConfirmado);
+  const cartoesHistoricoFiltrados = cartoesFiltrados.filter(x => x.recebimentoCartaoConfirmado);
     const valorCartoesAReceberHoje = cartoesPendentesLiquidacao
     .filter((entrada) => !entrada.recebimentoCartaoConfirmado)
     .reduce((soma, entrada) => soma + Number(entrada.valor || 0), 0);
@@ -3014,6 +3018,7 @@ onKeyDown={(e) => {
 
   {mostrarCartoesAReceber && (
     <Card titulo="Detalhes dos cartões a receber">
+      <h3>Cartões em aberto</h3>
       <div
     style={{
       display: "flex",
@@ -3029,7 +3034,7 @@ onKeyDown={(e) => {
 
     <select
       value={mesCartoesFiltro}
-      onChange={(e) => setMesCartoesFiltro(e.target.value)}
+      onChange={(e) => { setMesCartoesFiltro(e.target.value); setCartoesSelecionados([]); setHistoricoCartoesSelecionados([]); }}
       style={{
         background: "#0f172a",
         color: "#fff",
@@ -3105,32 +3110,6 @@ onKeyDown={(e) => {
       }}
     >
       Receber selecionados ({cartoesSelecionados.length})
-    </button>
-    <button
-      style={{
-        ...styles.botaoCinza,
-        background: "#7f1d1d",
-      }}
-      onClick={() => {
-        if (!cartoesSelecionados.length) {
-          alert("Selecione pelo menos um cartão.");
-          return;
-        }
-
-        const confirmar = window.confirm(
-          `Excluir histórico de ${cartoesSelecionados.length} cartões selecionados?`
-        );
-
-        if (!confirmar) return;
-
-        cartoesSelecionados.forEach((id) => {
-          excluirHistoricoRecebimentoCartao(id);
-        });
-
-        setCartoesSelecionados([]);
-      }}
-    >
-      Excluir histórico selecionados ({cartoesSelecionados.length})
     </button>
     </div>
         {cartoesPendentesFiltrados.length === 0 ? (
@@ -3230,6 +3209,140 @@ entrada.recebimentoCartaoConfirmado
               ])}
           />
         )}
+        <div style={{marginTop: 20}}>
+          <button style={styles.botaoCinza} aria-expanded={mostrarHistoricoCartoes} onClick={() => { setMostrarHistoricoCartoes(v => !v); setHistoricoCartoesSelecionados([]); }}>
+            {mostrarHistoricoCartoes ? "Ocultar histórico" : "Ver histórico de recebimentos"} ({cartoesHistoricoFiltrados.length})
+          </button>
+        </div>
+        {mostrarHistoricoCartoes && <div style={{marginTop: 16}}>
+          <div style={{display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 16}}>
+            <button style={styles.botaoCinza} onClick={() => setHistoricoCartoesSelecionados(cartoesHistoricoFiltrados.map(x => x.id))}>Selecionar histórico</button>
+            <button style={styles.botaoCinza} onClick={() => setHistoricoCartoesSelecionados([])}>Limpar seleção</button>
+    <button
+      style={{
+        ...styles.botaoCinza,
+        background: "#7f1d1d",
+      }}
+      onClick={() => {
+        if (!historicoCartoesSelecionados.length) {
+          alert("Selecione pelo menos um cartão.");
+          return;
+        }
+
+        const confirmar = window.confirm(
+          `Excluir histórico de ${historicoCartoesSelecionados.length} cartões selecionados?`
+        );
+
+        if (!confirmar) return;
+
+        historicoCartoesSelecionados.forEach((id) => {
+          excluirHistoricoRecebimentoCartao(id);
+        });
+
+        setHistoricoCartoesSelecionados([]);
+      }}
+    >
+      Excluir histórico selecionados ({historicoCartoesSelecionados.length})
+    </button>
+          </div>
+        {cartoesHistoricoFiltrados.length === 0 ? (
+          <p style={styles.vazio}>Nenhum cartão recebido neste filtro.</p>
+        ) : (
+          <Tabela
+            colunas={[
+      "",
+      "Cliente",
+      "Placa",
+      "Produto",
+      "Pagamento",
+      "Data da venda",
+"Recebido em",
+      "Valor venda",
+      "Processo",
+      "Ação",
+    ]}
+            dados={cartoesHistoricoFiltrados
+              .sort((a, b) =>
+                String(b.dataRecebimentoCartao || "").localeCompare(
+                  String(a.dataRecebimentoCartao || "")
+                )
+              )
+              .map((entrada) => [
+                <input
+      type="checkbox"
+      checked={historicoCartoesSelecionados.includes(entrada.id)}
+      onChange={(e) => {
+        if (e.target.checked) {
+          setHistoricoCartoesSelecionados((old) => [...old, entrada.id]);
+        } else {
+          setHistoricoCartoesSelecionados((old) =>
+            old.filter((id) => id !== entrada.id)
+          );
+        }
+      }}
+    />,
+                entrada.cliente || "-",
+                entrada.placa || "-",
+                entrada.produto || "-",
+                entrada.formaPagamento || "-",
+                dataBR(entrada.data),
+entrada.recebimentoCartaoConfirmado
+  ? dataBR(entrada.dataRecebimentoCartao)
+  : "-",
+                moeda.format(Number(entrada.valor || 0)),
+                entrada.processo || "-",
+    <div
+      key={entrada.id}
+      style={{
+        display: "flex",
+        gap: 6,
+        flexWrap: "wrap",
+      }}
+    >
+      {!entrada.recebimentoCartaoConfirmado ? (
+        <button
+          style={styles.botao}
+          onClick={() => abrirModalReceberCartao(entrada)}
+        >
+          Receber
+        </button>
+      ) : (
+        <>
+          <span
+            style={{
+              color: "#22c55e",
+              fontWeight: 700,
+              alignSelf: "center",
+            }}
+          >
+            ✔ Recebido
+          </span>
+
+          <button
+            style={styles.botaoCinza}
+            onClick={() => desfazerRecebimentoCartao(entrada.id)}
+          >
+            Desfazer
+          </button>
+
+          <button
+            style={{
+              ...styles.botaoCinza,
+              background: "#7f1d1d",
+            }}
+            onClick={() =>
+              excluirHistoricoRecebimentoCartao(entrada.id)
+            }
+          >
+            Excluir histórico
+          </button>
+        </>
+      )}
+    </div>
+              ])}
+          />
+        )}
+        </div>}
       </Card>
     )}
 
