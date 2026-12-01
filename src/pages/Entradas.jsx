@@ -247,6 +247,7 @@ function FormularioEntrada({
 export default function Entradas({
   entradaForm,
   setEntradas,
+  registrarAlteracao,
 
   clientes,
   formasPagamento,
@@ -394,6 +395,8 @@ export default function Entradas({
         <TabelaEntradas
           entradas={entradasVisiveis}
           setEntradas={setEntradas}
+          registrarAlteracao={registrarAlteracao}
+          editando={editando}
           moeda={moeda}
           destinoDinheiro={destinoDinheiro}
           editar={editar}

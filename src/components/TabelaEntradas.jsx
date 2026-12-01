@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect, useRef } from "react";
 import * as XLSX from "xlsx";
 import styles from "../styles/styles.js";
 
@@ -9,6 +9,7 @@ export default function TabelaEntradas({
   editar,
   remover,
   formasPagamento = [],
+  registrarAlteracao, editando,
 }) {
   const [detalhesAbertos, setDetalhesAbertos] = useState({});
   const [copiados, setCopiados] = useState({});
@@ -70,6 +71,15 @@ export default function TabelaEntradas({
       );
     });
   }, [entradas, filtros, moeda]);
+
+  const ultimaPlacaEditada = useRef("");
+  useEffect(() => {
+    const placa = texto(filtros.placa);
+    if (!placa) { ultimaPlacaEditada.current = ""; return; }
+    if (!/^[a-z]{3}[0-9][a-z0-9][0-9]{2}$/.test(placa) || entradasFiltradas.length !== 1 || texto(entradasFiltradas[0].placa) !== placa || ultimaPlacaEditada.current === placa || editando?.tipo === "entrada") return;
+    ultimaPlacaEditada.current = placa;
+    editar("entrada", entradasFiltradas[0]);
+  }, [filtros.placa, entradasFiltradas, editar, editando]);
 
   const totalFiltrado = entradasFiltradas.reduce(
     (soma, item) => soma + Number(item.valor || 0),
@@ -156,30 +166,15 @@ export default function TabelaEntradas({
     XLSX.writeFile(arquivo, "entradas-filtradas.xlsx");
   }
 
-  function baixarSelecionados() {
-    if (selecionados.length === 0) {
-      alert("Selecione pelo menos um serviço.");
-      return;
-    }
-
-    if (!diaPagoMassa) {
-      alert("Informe o dia pago.");
-      return;
-    }
-
-    setEntradas((old) =>
-      old.map((entrada) =>
-        selecionados.includes(entrada.id)
-          ? {
-              ...entrada,
-              status: "Pago",
-              formaPagamento: formaPagamentoMassa,
-              diaPago: diaPagoMassa,
-            }
-          : entrada
-      )
-    );
-
+  function baixarSelecionados(filtrados = false) {
+    const ids = filtrados ? entradasFiltradas.map(x=>x.id) : selecionados;
+    const alvos = entradas.filter(x=>ids.includes(x.id) && x.status !== "Pago" && !x.relacaoPagaId && !x.recebimentoCartaoConfirmado && !x.saidaTaxaCartaoId);
+    if (!alvos.length) return alert("Nenhuma entrada pendente elegível.");
+    if (!diaPagoMassa || !formaPagamentoMassa || formaPagamentoMassa === "Nota / Faturado") return alert("Informe o dia pago e uma forma de pagamento válida.");
+    if (!window.confirm(`Marcar ${alvos.length} entrada(s) como pagas? Registros já pagos ou vinculados serão preservados.`)) return;
+    const mapa = new Map(alvos.map(x=>[x.id,{...x,status:"Pago",formaPagamento:formaPagamentoMassa,diaPago:diaPagoMassa,...(Object.prototype.hasOwnProperty.call(x,"dataPagamento")?{dataPagamento:diaPagoMassa}:{})}]));
+    setEntradas(old=>old.map(x=>mapa.get(x.id)||x));
+    alvos.forEach(x=>registrarAlteracao?.({tipo:"Alteração",modulo:"Entradas",descricao:"Baixa em lote",itemId:x.id,valorAntigo:x,valorNovo:mapa.get(x.id)}));
     setSelecionados([]);
   }
 
@@ -385,10 +380,12 @@ OBSERVAÇÃO: ${item.observacao || ""}`,
           />
         </label>
 
-        <button style={styles.botao} onClick={baixarSelecionados}>
-          Baixar selecionados
+        <button style={styles.botao} onClick={()=>baixarSelecionados(false)}>
+          Marcar selecionados como pago
         </button>
 
+        <button style={styles.botao} onClick={()=>baixarSelecionados(true)}>Marcar filtrados como pago</button>
+        <button style={styles.botaoCinza} disabled={entradasFiltradas.length !== 1} onClick={()=>editar("entrada",entradasFiltradas[0])}>Editar registro filtrado</button>
         <button style={styles.botaoCinza} onClick={exportarEntradasFiltradas}>
           Exportar Excel filtrado
         </button>

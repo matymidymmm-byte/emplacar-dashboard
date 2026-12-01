@@ -1,5 +1,6 @@
   import { useEffect, useState, useRef, useLayoutEffect } from "react";
   import jsPDF from "jspdf";
+  import * as XLSX from "xlsx";
   import html2canvas from "html2canvas";
 
   import styles from "../styles/styles.js";
@@ -41,9 +42,16 @@
     return `${dia}/${mes}/${ano}`;
   }
 
-  export default function Dashboard({
+  export default function Dashboard(props) {
+    return <DashboardInterno key={JSON.stringify([props.empresaId, props.usuario?.uid || props.usuario?.email])} {...props} />;
+  }
+
+  function DashboardInterno({
+    empresaId,
+    usuario,
     fecharMesFinanceiro,
     setAba,
+    editar,
 
     inicioMes,
     setInicioMes,
@@ -71,6 +79,7 @@ salvarFimPeriodo,
 
 
     entradas,
+    setEntradas, setSaidas, registrarAlteracao, podeOperarSistema, formasPagamento = [],
     saidas,
     contas,
 
@@ -111,10 +120,104 @@ useEffect(() => {
   const [cartoesSelecionados, setCartoesSelecionados] = useState([]);
   const [mesCartoesFiltro, setMesCartoesFiltro] = useState("");
   const [mostrarConferenciaExcel, setMostrarConferenciaExcel] = useState(true);
-const [telaConferenciaExcel, setTelaConferenciaExcel] = useState(false);
-const [textoConferenciaExcel, setTextoConferenciaExcel] = useState("");
-const [resultadoConferenciaExcel, setResultadoConferenciaExcel] = useState(null);
+const [telaConferenciaExcel, setTelaConferenciaExcel] = useState(() => {
+  try { const k = `nexora:retorno-conferencia:${empresaId}:${usuario?.uid || usuario?.email || ""}`; const v = sessionStorage.getItem(k); sessionStorage.removeItem(k); return v === "1"; } catch { return false; }
+});
+const chaveConferencia = `nexora:conferencia:v1:${encodeURIComponent(empresaId || "")}:${encodeURIComponent(usuario?.uid || usuario?.email || "")}`;
+const [cacheConferencia, setCacheConferencia] = useState(() => {
+  try { return JSON.parse(localStorage.getItem(chaveConferencia) || "{}") || {}; }
+  catch { return {}; }
+});
 const [tipoConferenciaExcel, setTipoConferenciaExcel] = useState("entradas");
+const [erroCacheConferencia, setErroCacheConferencia] = useState("");
+const cacheRef = useRef(cacheConferencia);
+const textoConferenciaExcel = cacheConferencia[tipoConferenciaExcel]?.texto || "";
+const resultadoConferenciaExcel = cacheConferencia[tipoConferenciaExcel]?.resultado || null;
+function atualizarCacheConferencia(alteracao) {
+  const atual = cacheRef.current;
+  const novo = {...atual, [tipoConferenciaExcel]: {...atual[tipoConferenciaExcel], ...alteracao}};
+  cacheRef.current = novo;
+  setCacheConferencia(novo);
+  try {
+    localStorage.setItem(chaveConferencia, JSON.stringify(novo));
+    setErroCacheConferencia("");
+  } catch { setErroCacheConferencia("Não foi possível salvar neste navegador. Baixe o relatório antes de sair."); }
+}
+function limparHistoricoConferencia() {
+  if (!window.confirm("Excluir o texto e o resultado salvos desta conferência?")) return;
+  atualizarCacheConferencia({texto:"", resultado:null});
+}
+function linhasRelatorioConferencia(r) {
+  return r.detalhes.filter(d => d.situacao !== "verde").flatMap(item => {
+    const e = item.excel || {}, n = item.sistema || {};
+    const base = {"Gravidade": item.situacao === "vermelho" ? "Financeiro / ausente" : "Cadastral", "Linha Excel": e.linhaExcel || "", "Data Excel": e.data || "", "Data Nexora": n.data || "", "Identificação Excel": [e.placa,e.processo,e.cliente,e.conta,e.tipoSaida].filter(Boolean).join(" / "), "Identificação Nexora": [n.placa,n.processo,n.cliente,n.conta,n.tipoSaida].filter(Boolean).join(" / "), "Valor Excel": e.valor ?? "", "Valor Nexora": n.valor ?? "", "Ocorrência": item.titulo || "Campo divergente"};
+    return (item.diferencas?.length ? item.diferencas : [{}]).map(d => ({...base, "Campo":d.nome || "", "Excel":d.excel ?? "", "Nexora":d.sistema ?? ""}));
+  });
+}
+function baixarConferencia(formato) {
+  const r = resultadoConferenciaExcel;
+  if (!r) return;
+  const linhas = linhasRelatorioConferencia(r);
+  const nome = `conferencia-${tipoConferenciaExcel}-${r.primeiraData}-${r.ultimaData}`;
+  const resumo = {"Tipo":tipoConferenciaExcel, "Início":r.primeiraData, "Fim":r.ultimaData, "Conferido em":r.salvoEm ? new Date(r.salvoEm).toLocaleString("pt-BR") : "", "Registros Excel":r.totalExcel, "Registros Nexora":r.totalSistema, "Total Excel":r.totais.excel, "Total Nexora":r.totais.sistema, "Diferença":r.totais.excel-r.totais.sistema, "Divergências":r.detalhes.filter(d=>d.situacao!=="verde").length};
+  try {
+    if (formato === "xlsx") {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([resumo]),"Resumo");
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(linhas.length ? linhas : [{Ocorrência:"Nenhuma divergência"}]),"Divergências");
+      XLSX.writeFile(wb,`${nome}.xlsx`);
+    } else {
+      const pdf = new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
+      const pendencias = r.detalhes.filter(d=>d.situacao!=="verde");
+      const campos = {data:"Data",tipo:"Tipo",cliente:"Cliente",produto:"Serviço",placa:"Placa",renavan:"Renavan",processo:"Processo",proprietario:"Proprietário",cpf:"CPF",chassi:"Chassi",valor:"Valor",status:"Status",formaPagamento:"Pagamento",diaPago:"Pago dia",categoriaPlaca:"Categoria",observacao:"Observação",conta:"Conta",tipoSaida:"Tipo de saída",categoria:"Centro de custo"};
+      let y = 12;
+      function cabecalho() {
+        pdf.setTextColor(15,23,42); pdf.setFontSize(16); pdf.setFont("helvetica","bold");
+        pdf.text("Nexora | Conferência de Excel",10,y); y+=7;
+        pdf.setFont("helvetica","normal"); pdf.setFontSize(9);
+        pdf.text(`${tipoConferenciaExcel.toUpperCase()} | ${dataBR(r.primeiraData)} a ${dataBR(r.ultimaData)} | ${resumo["Conferido em"]}`,10,y); y+=5;
+        pdf.text(`Excel: ${r.totalExcel} / ${moeda.format(r.totais.excel)}   |   Nexora: ${r.totalSistema} / ${moeda.format(r.totais.sistema)}   |   Diferença: ${moeda.format(r.totais.excel-r.totais.sistema)}`,10,y); y+=5;
+        pdf.text(`${pendencias.length} registros divergentes | ${pendencias.reduce((n,d)=>n+(d.diferencas?.length||0),0)} campos divergentes | Vermelho: diferença financeira; amarelo: cadastral`,10,y); y+=8;
+      }
+      cabecalho();
+      if (!pendencias.length) pdf.text("Nenhuma divergência encontrada.",10,y);
+      pendencias.forEach((item,i)=>{
+        const reg=item.excel||item.sistema||{};
+        const dif=new Map((item.diferencas||[]).map(d=>[d.chave === "proprietario" ? "Proprietário" : d.nome,d]));
+        const chaves=[...new Set([...(r.colunasPresentes||[]),...Object.keys(campos).filter(k=>dif.has(campos[k]))])];
+        ordenarNomeConferencia(chaves);
+        const grupos=[]; for(let j=0;j<chaves.length;j+=7) grupos.push(chaves.slice(j,j+7));
+        if(!grupos.length) grupos.push(["data","valor"]);
+        grupos.forEach((grupo,g)=>{
+          const cols=["Origem",...grupo.map(k=>campos[k]||k)];
+          const widths=[22,...grupo.map(()=>255/grupo.length)];
+          const rows=[cols,...["excel","sistema"].map(origem=>[origem==="excel"?"Excel":"Nexora",...grupo.map(k=>{
+            const registro=item[origem]; if(!registro)return "Não localizado";
+            const d=dif.get(campos[k]||k); if(d)return String(d[origem]??"(vazio)");
+            if(origem==="excel" && k==="proprietario" && !r.colunasPresentes.includes(k)) return "Refazer conferência";
+            const v=k==="diaPago"?(registro.diaPago||registro.dataPagamento):registro[k];
+            return k==="valor"&&v!=null?moeda.format(Number(v)):String(v??"")||"(vazio)";
+          })])];
+          pdf.setFontSize(8);
+          const linhas=rows.map(row=>row.map((v,j)=>pdf.splitTextToSize(String(v),widths[j]-4)));
+          const alturas=linhas.map(row=>Math.max(7,...row.map(v=>v.length*3.4+4)));
+          const titulo=`${i+1}. Linha Excel: ${item.excel?.linhaExcel||"—"} | ${[reg.placa,reg.processo,reg.cliente,reg.conta].filter(Boolean).join(" / ")} ${item.titulo||""} (${g+1}/${grupos.length})`;
+          const tit=pdf.splitTextToSize(titulo,277); const th=tit.length*4+4;
+          if(y+th+alturas.reduce((a,b)=>a+b,0)>198){pdf.addPage();y=12;cabecalho();}
+          pdf.setFont("helvetica","bold");pdf.setTextColor(15,23,42);pdf.text(tit,10,y+3);y+=th;
+          linhas.forEach((row,ri)=>{let x=10;row.forEach((v,ci)=>{
+            const d=ci?dif.get(campos[grupo[ci-1]]):null;
+            const ausente=ri>0&&!item[ri===1?"excel":"sistema"];
+            const fill=ri===0?[30,41,59]:ausente||d?.gravidade==="vermelho"?[254,226,226]:d?[254,249,195]:ri===1?[240,253,244]:[248,250,252];
+            pdf.setFillColor(...fill);pdf.setDrawColor(203,213,225);pdf.rect(x,y,widths[ci],alturas[ri],"FD");
+            pdf.setTextColor(...(ri===0?[255,255,255]:[15,23,42]));pdf.setFont("helvetica",ri===0||ci===0||d?"bold":"normal");pdf.text(v,x+2,y+4);x+=widths[ci];
+          });y+=alturas[ri];});y+=5;
+        });
+      });
+      pdf.save(`${nome}.pdf`);
+    }
+  } catch (erro) { alert(erro.message || "Não foi possível baixar o relatório."); }
+}
 const conferenciaAreaRef = useRef(null);
 const posicaoConferenciaRef = useRef(null);
 const guardarPosicaoConferencia = () => {
@@ -156,7 +259,7 @@ useLayoutEffect(() => {
 
       const teste = new Date(data + "T00:00:00");
 
-      return !Number.isNaN(teste.getTime());
+      return !Number.isNaN(teste.getTime()) && teste.getFullYear() === Number(data.slice(0,4)) && teste.getMonth()+1 === Number(data.slice(5,7)) && teste.getDate() === Number(data.slice(8,10));
     }
 
     function dataSegura(data, fallback = hojeReferencia) {
@@ -228,11 +331,15 @@ function valorReal(texto) {
   );
 }
 
+function ordenarNomeConferencia(chaves) {
+  const i=chaves.indexOf("proprietario");
+  if(chaves.includes("cpf")) { if(i>=0) chaves.splice(i,1); chaves.splice(chaves.indexOf("cpf"),0,"proprietario"); }
+}
 function lerTabelaConferencia(textoColado, tipo = "entradas") {
   const linhas = String(textoColado || "").split(/\r?\n/).filter((linha) => linha.trim());
   if (linhas.length < 2) throw new Error("Cole o cabeçalho e pelo menos uma linha do Excel.");
   const cabecalhos = linhas[0].split("\t").map(cabecalhoExcel);
-  const indice = (...nomes) => cabecalhos.findIndex((item) => nomes.map(cabecalhoExcel).includes(item));
+  const indice = (...nomes) => nomes.map(n => cabecalhos.indexOf(cabecalhoExcel(n))).find(i => i >= 0) ?? -1;
   const colunas = tipo === "saidas" ? {
     data: indice("DIA SAIDA", "DIA SAÍDA", "DATA", "DATA SAIDA"),
     conta: indice("CONTA"), tipoSaida: indice("TIPO SAIDA", "TIPO SAÍDA", "TIPO"),
@@ -245,7 +352,7 @@ function lerTabelaConferencia(textoColado, tipo = "entradas") {
     data: indice("DATA"), tipo: indice("TIPO"), cliente: indice("CLIENTE"),
     produto: indice("SERVIÇO", "SERVICO", "PRODUTO"), placa: indice("PLACA"),
     renavan: indice("RENAVAN"), processo: indice("PROCESSO"),
-    proprietario: indice("PROPRIETÁRIO", "PROPRIETARIO"), cpf: indice("CPF"),
+    proprietario: indice("PROPRIETÁRIO", "PROPRIETARIO", "NOME", "NOME DO PROPRIETÁRIO", "NOME DO PROPRIETARIO", "NOME COMPLETO"), cpf: indice("CPF"),
     chassi: indice("CHASSI"), valor: indice("VALOR"), status: indice("STATUS"),
     formaPagamento: indice("PAGO VIA", "FORMA DE PAGAMENTO", "PAGAMENTO"),
     diaPago: indice("PAGO DIA", "DIA PAGO", "DATA PAGAMENTO"),
@@ -318,6 +425,7 @@ function compararRegistrosConferencia(linhasExcel, registrosSistema, colunasPres
       if (tipo === "entradas") {
         if (excel.processo && sistema.processo && iguais(excel.processo,sistema.processo,"processo")) pontos += 100;
         if (excel.placa && sistema.placa && iguais(excel.placa,sistema.placa,"placa")) pontos += 55;
+        if (soDigitos(excel.cpf).length === 11 && soDigitos(excel.cpf) === soDigitos(sistema.cpf)) pontos += 35;
         if (excel.cliente && sistema.cliente && iguais(excel.cliente,sistema.cliente,"cliente")) pontos += 15;
         if (excel.produto && sistema.produto && iguais(excel.produto,sistema.produto,"produto")) pontos += 8;
       } else {
@@ -335,7 +443,7 @@ function compararRegistrosConferencia(linhasExcel, registrosSistema, colunasPres
       if (tipo === "saidas" && chave === "status" && !sistema.status) return false;
       return !iguais(excel[chave], campo(sistema,chave), chave);
     }).map((chave) => ({
-      nome: rotulos[chave] || chave,
+      chave, nome: rotulos[chave] || chave,
       excel: chave === "valor" ? moeda.format(excel[chave]) : String(excel[chave] ?? "") || "(vazio)",
       sistema: chave === "valor" ? moeda.format(campo(sistema,chave)) : String(campo(sistema,chave)) || "(vazio)",
       gravidade: financeiros.has(chave) ? "vermelho" : "amarelo",
@@ -607,7 +715,82 @@ function compararResumoDia(excel, sistema) {
   return divergencias;
 }
 
-function executarConferenciaExcel() {
+const [selecionadosSync, setSelecionadosSync] = useState([]);
+const chaveSync = item => String(item.excel?.linhaExcel ?? "") + ":" + String(item.sistema?.id ?? "");
+function motivoBloqueioSync(d, r) {
+  const tipo=tipoConferenciaExcel, origem=tipo === "entradas" ? entradas : saidas;
+  const norm=v=>normalizarTexto(v).trim();
+  const e=d.excel,n=d.sistema;
+  if(!e || !n || n.id == null || !d.diferencas?.length) return "Registro sem correspondência segura";
+  const atual=origem.find(x=>x.id===n.id);
+  if(!atual || JSON.stringify(atual)!==JSON.stringify(n)) return "Registro alterado após conferência";
+  const identidade=x=>tipo === "entradas" ? (e.processo && norm(e.processo)===norm(x.processo)) || (e.placa && norm(e.placa)===norm(x.placa)) : e.conta && norm(e.conta)===norm(x.conta) && e.data===x.data;
+  if(!identidade(atual) || origem.filter(identidade).length!==1 || r.detalhes.filter(x=>x.excel && identidade(x.excel)).length!==1) return "Identificação ambígua ou duplicada";
+  if(atual.relacaoPagaId || atual.recebimentoCartaoConfirmado || atual.saidaTaxaCartaoId || atual.origemEntradaCartaoId || atual.contaId || contas.some(c=>c.saidaGeradaId && String(c.saidaGeradaId)===String(atual.id))) return "Vínculo financeiro protegido";
+  const campos=d.diferencas.filter(x=>["data","placa","cpf","processo","renavan","chassi","valor"].includes(x.chave));
+  if(campos.length) return "Revisão manual: "+campos.map(x=>x.nome).join(", ");
+  const pago=e.diaPago || (r.colunasPresentes.includes("diaPago") ? "" : atual.diaPago);
+  if(pago && (!dataValida(pago) || pago < (e.data || atual.data))) return "Data de pagamento inválida ou anterior à venda";
+  return "";
+}
+function sincronizarExcel(apenasSelecionados = false) {
+  if (!podeOperarSistema) return;
+  const r = resultadoConferenciaExcel;
+  if (!r || r.primeiraData !== inicioMes || r.ultimaData !== fimMes) return alert("Refaça a conferência no período atual.");
+  const tipo = tipoConferenciaExcel;
+  const origem = tipo === "entradas" ? entradas : saidas;
+  const setter = tipo === "entradas" ? setEntradas : setSaidas;
+  const norm = v => normalizarTexto(v).trim();
+  const candidatos = r.detalhes.filter(d => d.situacao !== "verde" && (!apenasSelecionados || selecionadosSync.includes(chaveSync(d))));
+  const mudancas = [];
+  let ignorados = 0;
+  for (const d of candidatos) {
+    if(motivoBloqueioSync(d,r)) { ignorados++; continue; }
+    const e=d.excel, atual=origem.find(x=>x.id===d.sistema.id);
+    const novo = {...atual};
+    let valido = true;
+    for (const dif of d.diferencas) {
+      const k = dif.chave;
+      if (!k || !r.colunasPresentes.includes(k) || !Object.prototype.hasOwnProperty.call(e,k)) { valido=false; break; }
+      let v = e[k];
+      if (k === "status") { const t=norm(v); if (["PAGO","RECEBIDO","QUITADO"].includes(t)) v="Pago"; else if (["PENDENTE","EM ABERTO","ABERTO","FATURADO"].includes(t)) v="Pendente"; else { valido=false; break; } }
+      if (k === "formaPagamento") { const opcoes = tipo === "entradas" ? formasPagamento : ["Banco","Caixa",...formasPagamento]; const t=norm(v); v=opcoes.find(x=>norm(x)===t) || (tipo === "entradas" && ["NOTA","FATURADO"].includes(t) ? "Nota / Faturado" : ""); if (!v) { valido=false; break; } }
+      if ((k === "data" || k === "diaPago") && v && !dataValida(v)) { valido=false; break; }
+      if (k === "valor" && (!Number.isFinite(v) || v < 0)) { valido=false; break; }
+      novo[k]=v;
+      if (k === "diaPago" && Object.prototype.hasOwnProperty.call(novo,"dataPagamento")) novo.dataPagamento=v;
+    }
+    if (tipo === "entradas" && novo.status === "Pago" && (!novo.diaPago || !dataValida(novo.diaPago) || novo.formaPagamento === "Nota / Faturado")) valido=false;
+    if (tipo === "entradas" && novo.status === "Pendente" && novo.diaPago) valido=false;
+    if (!valido) { ignorados++; continue; }
+    mudancas.push({antes:atual,depois:novo});
+  }
+  if (!mudancas.length) return alert(`Nenhum registro seguro para atualizar. ${ignorados} ignorado(s). Refaça a conferência se necessário.`);
+  if (!window.confirm(`Atualizar ${mudancas.length} registro(s) com os dados do Excel? ${ignorados} serão ignorados por segurança. Nenhum registro será criado ou excluído.`)) return;
+  const mapa = new Map(mudancas.map(m=>[m.antes.id,m.depois]));
+  const novos = origem.map(x=>mapa.get(x.id)||x);
+  setter(old=>old.map(x=>mapa.get(x.id)||x));
+  mudancas.forEach(m=>registrarAlteracao?.({tipo:"Alteração",modulo:tipo === "entradas" ? "Entradas" : "Saídas",descricao:"Sincronização com Excel",itemId:m.antes.id,valorAntigo:m.antes,valorNovo:m.depois}));
+  atualizarCacheConferencia({ultimaSync:mudancas});
+  setSelecionadosSync([]);
+  executarConferenciaExcel(novos);
+  alert(`${mudancas.length} atualizado(s). ${ignorados} ignorado(s). Confira o resultado.`);
+}
+function desfazerSyncExcel() {
+  if (!podeOperarSistema) return;
+  const mudancas=cacheRef.current[tipoConferenciaExcel]?.ultimaSync || [];
+  const origem=tipoConferenciaExcel === "entradas" ? entradas : saidas;
+  const setter=tipoConferenciaExcel === "entradas" ? setEntradas : setSaidas;
+  if (!mudancas.length) return;
+  if (mudancas.some(m=>JSON.stringify(origem.find(x=>x.id===m.depois.id))!==JSON.stringify(m.depois))) return alert("Há registros alterados após a sincronização. Desfazer bloqueado para não perder alterações.");
+  if (!window.confirm(`Desfazer a última sincronização de ${mudancas.length} registro(s)?`)) return;
+  const mapa=new Map(mudancas.map(m=>[m.antes.id,m.antes]));
+  setter(old=>old.map(x=>mapa.get(x.id)||x));
+  mudancas.forEach(m=>registrarAlteracao?.({tipo:"Alteração",modulo:tipoConferenciaExcel === "entradas" ? "Entradas" : "Saídas",descricao:"Desfazer sincronização Excel",itemId:m.antes.id,valorAntigo:m.depois,valorNovo:m.antes}));
+  atualizarCacheConferencia({ultimaSync:[]});
+  executarConferenciaExcel(origem.map(x=>mapa.get(x.id)||x));
+}
+function executarConferenciaExcel(origemAtual = null) {
   guardarPosicaoConferencia();
   try {
     const tabela = lerTabelaConferencia(textoConferenciaExcel, tipoConferenciaExcel);
@@ -619,14 +802,14 @@ function executarConferenciaExcel() {
     }
     const linhasExcel = tabela.linhas.filter(item => item.data >= primeiraData && item.data <= ultimaData);
     const ignoradas = tabela.linhas.length - linhasExcel.length;
-    const origem = tipoConferenciaExcel === "entradas" ? entradas : saidas;
+    const origem = Array.isArray(origemAtual) ? origemAtual : tipoConferenciaExcel === "entradas" ? entradas : saidas;
     const registrosSistema = origem.filter(item => item.data >= primeiraData && item.data <= ultimaData);
     const detalhes = compararRegistrosConferencia(linhasExcel,registrosSistema,tabela.colunasPresentes,tipoConferenciaExcel);
     const totais = {
       excel: linhasExcel.reduce((s,item)=>s+Number(item.valor||0),0),
       sistema: registrosSistema.reduce((s,item)=>s+Number(item.valor||0),0),
     };
-    setResultadoConferenciaExcel({ detalhes, totais, primeiraData, ultimaData, totalExcel:linhasExcel.length, totalSistema:registrosSistema.length, ignoradas, colunasPresentes:tabela.colunasPresentes });
+    atualizarCacheConferencia({resultado:{ detalhes, totais, primeiraData, ultimaData, totalExcel:linhasExcel.length, totalSistema:registrosSistema.length, ignoradas, colunasPresentes:tabela.colunasPresentes, salvoEm:new Date().toISOString() }});
   } catch (erro) {
     posicaoConferenciaRef.current = null;
     alert(erro.message || "Não foi possível conferir a tabela.");
@@ -2433,7 +2616,7 @@ function CardRitmoMes({
         <p style={{color:"#94a3b8",marginTop:0}}>Compare cada linha e coluna do Excel com o Nexora. A conferência não altera lançamentos.</p>
         <div style={{display:"flex",gap:10,marginBottom:12,flexWrap:"wrap"}}>
           {[["entradas","Entradas"],["saidas","Saídas"]].map(([chave,rotulo])=>(
-            <button key={chave} type="button" onClick={()=>{guardarPosicaoConferencia();setTipoConferenciaExcel(chave);setTextoConferenciaExcel("");setResultadoConferenciaExcel(null);}}
+            <button key={chave} type="button" onClick={()=>{guardarPosicaoConferencia();setTipoConferenciaExcel(chave);setSelecionadosSync([]);}}
               style={{...styles.botaoDashboard,background:tipoConferenciaExcel===chave?"#2563eb":"#334155"}}>{rotulo}</button>
           ))}
         </div>
@@ -2441,14 +2624,21 @@ function CardRitmoMes({
           <button type="button" style={styles.botaoDashboard} onClick={()=>{guardarPosicaoConferencia();setMostrarConferenciaExcel(true);}}>Abrir conferência</button>
         ) : (
           <div style={{display:"flex",flexDirection:"column",gap:14}}>
-            <textarea value={textoConferenciaExcel} onChange={(e)=>{guardarPosicaoConferencia();setTextoConferenciaExcel(e.target.value);setResultadoConferenciaExcel(null);}}
+            <textarea value={textoConferenciaExcel} onChange={(e)=>{guardarPosicaoConferencia();atualizarCacheConferencia({texto:e.target.value});}}
               placeholder={`Cole aqui a tabela de ${tipoConferenciaExcel === "entradas" ? "entradas" : "saídas"} do Excel, incluindo o cabeçalho...`}
               style={{...styles.input,width:"100%",minHeight:180,resize:"vertical",fontFamily:"monospace",boxSizing:"border-box"}} />
             <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
-              <button type="button" style={{...styles.botaoDashboard,background:"#15803d"}} onClick={executarConferenciaExcel}>Conferir Agora</button>
-              <button type="button" style={styles.botaoDashboard} onClick={()=>{guardarPosicaoConferencia();setTextoConferenciaExcel("");setResultadoConferenciaExcel(null);}}>Limpar</button>
+              <button type="button" style={{...styles.botaoDashboard,background:"#15803d"}} onClick={()=>{setSelecionadosSync([]);executarConferenciaExcel();}}>Conferir Agora</button>
+              <button type="button" style={styles.botaoDashboard} onClick={limparHistoricoConferencia}>Limpar histórico</button>
               <button type="button" style={styles.botaoDashboard} onClick={()=>{guardarPosicaoConferencia();setMostrarConferenciaExcel(false);}}>Fechar</button>
             </div>
+            {erroCacheConferencia && <div role="alert" style={{color:"#fca5a5"}}>{erroCacheConferencia}</div>}
+            {resultadoConferenciaExcel && <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
+              {podeOperarSistema && <><button type="button" style={{...styles.botaoDashboard,background:"#15803d"}} onClick={()=>sincronizarExcel(false)}>Sincronizar todos com Excel</button><button type="button" style={styles.botaoDashboard} disabled={!selecionadosSync.length} onClick={()=>sincronizarExcel(true)}>Sincronizar selecionados ({selecionadosSync.length})</button><button type="button" style={styles.botaoDashboard} disabled={!cacheConferencia[tipoConferenciaExcel]?.ultimaSync?.length} onClick={desfazerSyncExcel}>Desfazer última sincronização</button></>}
+              <button type="button" style={styles.botaoDashboard} onClick={()=>baixarConferencia("pdf")}>Baixar PDF</button>
+              <button type="button" style={styles.botaoDashboard} onClick={()=>baixarConferencia("xlsx")}>Baixar Excel</button>
+              <span style={{color:"#94a3b8",fontSize:12}}>Última conferência: {new Date(resultadoConferenciaExcel.salvoEm).toLocaleString("pt-BR")} · resultado anterior mantido até conferir novamente ou limpar.</span>
+            </div>}
             <div style={{color:"#94a3b8",fontSize:12,marginTop:8}}>Período financeiro em análise: {dataBR(inicioMes)} a {dataBR(fimMes)}. Registros fora desse intervalo não entram na conferência.</div>
             {resultadoConferenciaExcel && (()=>{
               const r = resultadoConferenciaExcel;
@@ -2470,15 +2660,49 @@ function CardRitmoMes({
                 </div>
                 {pendencias.length === 0 && <div style={{padding:"22px 18px",borderRadius:12,border:"1px solid rgba(34,197,94,.3)",background:"rgba(34,197,94,.06)",color:"#bbf7d0",fontWeight:600}}>Nenhuma divergência encontrada nos registros comparados.</div>}
                 {pendencias.map((item,i)=>{
+                  const motivo=motivoBloqueioSync(item,r);
                   const cor=item.situacao==="vermelho"?"#ef4444":"#eab308";
-                  const registro=item.excel||item.sistema;
+                  const registro=item.excel||item.sistema||{};
                   return <div key={i} style={{padding:"15px 17px",borderRadius:12,border:"1px solid rgba(148,163,184,.2)",borderLeft:`4px solid ${cor}`,background:"rgba(15,23,42,.72)"}}>
                     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
                       <strong style={{color:"#f1f5f9",fontSize:14}}>{item.titulo||`${dataBR(registro.data)} · ${registro.placa||registro.cliente||registro.conta||registro.tipoSaida||"Registro"} · ${moeda.format(registro.valor||0)}`}</strong>
                       <span style={{color:cor,fontWeight:700,fontSize:11,letterSpacing:0.5}}>{item.situacao==="vermelho"?"FINANCEIRO / AUSENTE":"CADASTRAL"}</span>
                     </div>
+                    {podeOperarSistema && tipoConferenciaExcel === "entradas" && item.sistema?.id != null && <button type="button" style={{...styles.botaoDashboard,marginTop:8}} onClick={()=>{
+                      const atual = entradas.find(x => x.id === item.sistema.id);
+                      if (!atual) return alert("Registro não localizado. Refaça a conferência.");
+                      try { sessionStorage.setItem(`nexora:retorno-conferencia:${empresaId}:${usuario?.uid || usuario?.email || ""}`, "1"); } catch {}
+                      editar("entrada", atual);
+                      setAba("Entradas");
+                    }}>Editar registro</button>}
+                    {motivo && <div style={{color:"#fbbf24",marginTop:8}}>Revisão manual: {motivo}</div>}
+                    {podeOperarSistema && !motivo && item.excel && item.sistema && <label style={{display:"block",marginTop:8}}><input type="checkbox" checked={selecionadosSync.includes(chaveSync(item))} onChange={e=>setSelecionadosSync(old=>e.target.checked?[...old,chaveSync(item)]:old.filter(k=>k!==chaveSync(item)))}/> Selecionar para sincronizar</label>}
                     {item.excel && <div style={{color:"#94a3b8",fontSize:12,marginTop:5}}>Linha {item.excel.linhaExcel} do Excel</div>}
-                    {item.diferencas?.map((d,j)=><div key={j} style={{marginTop:10,padding:"10px 12px",borderRadius:8,background:"rgba(255,255,255,.035)",borderLeft:`3px solid ${d.gravidade==="vermelho"?"#ef4444":"#eab308"}`,color:"#e2e8f0",fontSize:13}}><strong style={{color:"#f8fafc"}}>{d.nome}</strong><div style={{marginTop:5,color:"#cbd5e1"}}>Excel: <span style={{color:"#f8fafc"}}>{d.excel}</span> <span style={{color:"#64748b",padding:"0 6px"}}>│</span> Nexora: <span style={{color:"#f8fafc"}}>{d.sistema}</span></div></div>)}
+                    {(() => {
+                      const rotulos = {data:"Data",tipo:"Tipo",cliente:"Cliente",produto:"Serviço",placa:"Placa",renavan:"Renavan",processo:"Processo",proprietario:"Proprietário",cpf:"CPF",chassi:"Chassi",valor:"Valor",status:"Status",formaPagamento:"Pagamento",diaPago:"Pago dia",categoriaPlaca:"Categoria",observacao:"Observação",conta:"Conta",tipoSaida:"Tipo de saída",categoria:"Centro de custo"};
+                      const dif = new Map((item.diferencas || []).map(d => [d.chave === "proprietario" ? "Proprietário" : d.nome,d]));
+                      const chaves = [...new Set([...(r.colunasPresentes || []),  ...Object.keys(rotulos).filter(k => dif.has(rotulos[k]))])];
+                      ordenarNomeConferencia(chaves);
+                      const grupos = [];
+                      for (let j=0;j<chaves.length;j+=7) grupos.push(chaves.slice(j,j+7));
+                      if (!grupos.length) grupos.push(["data","valor"]);
+                      const celula = {padding:"9px 10px",border:"1px solid #475569",textAlign:"left",fontSize:12,overflowWrap:"anywhere",minWidth:85};
+                      return grupos.map((grupo,g) => <div key={g} style={{overflowX:"auto",marginTop:10}}>
+                        <table style={{width:"100%",borderCollapse:"collapse",tableLayout:"auto",color:"#e2e8f0"}}>
+                          <thead><tr><th style={{...celula,background:"#334155"}}>Origem</th>{grupo.map(k=><th key={k} style={{...celula,background:"#334155"}}>{rotulos[k]||k}</th>)}</tr></thead>
+                          <tbody>{["excel","sistema"].map(origem=> <tr key={origem}>
+                            <th scope="row" style={{...celula,background:origem==="excel"?"#14532d":"#1e3a5f",color:"#fff"}}>{origem==="excel"?"Excel":"Nexora"}</th>
+                            {grupo.map(k=>{
+                              const reg=item[origem], d=dif.get(rotulos[k]||k);
+                              const v=reg && (k==="diaPago"?(reg.diaPago||reg.dataPagamento):reg[k]);
+                              const texto=!reg?"Não localizado":origem==="excel" && k==="proprietario" && !r.colunasPresentes.includes(k)?"Refazer conferência":d?String(d[origem]??"(vazio)"):k==="valor"&&v!=null&&v!==""?moeda.format(Number(v)):String(v??"")||"(vazio)";
+                              const vermelho=!reg||d?.gravidade==="vermelho";
+                              return <td key={k} style={{...celula,background:vermelho?"#450a0a":d?"#422006":"#0f172a",color:vermelho?"#fecaca":d?"#fde68a":"#e2e8f0",fontWeight:!reg||d?700:400}}>{texto}</td>;
+                            })}
+                          </tr>)}</tbody>
+                        </table>
+                      </div>);
+                    })()}
                   </div>;
                 })}
               </div>;
