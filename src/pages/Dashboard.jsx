@@ -1294,8 +1294,8 @@ const valorCartoesAReceberProximosDias = cartoesAReceberProximosDias.reduce(
       const aberto = tooltipAberto === titulo;
 
       return (
-        <div style={{ position: "relative" }}>
-          <button
+        <div className="nx-kpi-help-wrap" style={{ position: "relative" }}>
+          <button className="nx-kpi-help"
             type="button"
 
             onClick={() => setTooltipAberto(aberto ? "" : titulo)}
@@ -2818,7 +2818,7 @@ function CardRitmoMes({
       </div>
     </div>
   )}
-        <div style={styles.dashboardTopo}>
+        <div className="nx-dashboard-top" style={styles.dashboardTopo}>
           <div>
             <h1 style={styles.dashboardTitulo}>Dashboard Financeiro</h1>
 
@@ -2828,6 +2828,7 @@ function CardRitmoMes({
           </div>
 
           <div
+            className="nx-dashboard-toolbar"
             style={{
               display: "flex",
               gap: 10,
@@ -2842,7 +2843,8 @@ function CardRitmoMes({
           ? "linear-gradient(135deg,#2563eb 0%,#7c3aed 100%)"
           : "#334155",
     }}
-    onClick={() => setModoDashboard("simples")}
+    aria-pressed={modoDashboard === "simples"}
+    onClick={() => setModoDashboard("simples")} 
   >
     Simples
   </button>
@@ -2855,7 +2857,8 @@ function CardRitmoMes({
           ? "linear-gradient(135deg,#2563eb 0%,#7c3aed 100%)"
           : "#334155",
     }}
-    onClick={() => setModoDashboard("detalhado")}
+    aria-pressed={modoDashboard === "detalhado"}
+    onClick={() => setModoDashboard("detalhado")} 
   >
     Detalhado
   </button>
@@ -2868,7 +2871,8 @@ function CardRitmoMes({
           ? "linear-gradient(135deg,#16a34a 0%,#15803d 100%)"
           : "#334155",
     }}
-    onClick={() => setModoDashboard("fechamento")}
+    aria-pressed={modoDashboard === "fechamento"}
+    onClick={() => setModoDashboard("fechamento")} 
   >
     Fechamento
   </button>
@@ -3634,7 +3638,8 @@ entrada.recebimentoCartaoConfirmado
             )}
           </div>
 
-          <div style={styles.kpisModernos}>
+          <div className="nx-meta-progress"><strong>{percentualMeta.toFixed(1)}%</strong><span>Meta mensal</span><progress max={100} value={Math.max(0, Math.min(100, percentualMeta || 0))}/></div>
+          <div className="nx-meta-metrics" style={styles.kpisModernos}>
             <KpiComAjuda titulo="% Meta" valor={`${percentualMeta.toFixed(1)}%`} />
 
             <KpiComAjuda

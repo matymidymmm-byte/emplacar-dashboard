@@ -1,3 +1,5 @@
+import { useState } from "react";
+import ContasRecorrentes from "../components/ContasRecorrentes.jsx";
 import Card from "../components/Card.jsx";
 import Campo from "../components/Campo.jsx";
 import Select from "../components/Select.jsx";
@@ -7,6 +9,7 @@ import Acoes from "../components/Acoes.jsx";
 import styles from "../styles/styles.js";
 
 export default function Contas({
+  recorrencias, atualizarRecorrencias,
   contaForm,
   setContaForm,
   salvarConta,
@@ -19,6 +22,7 @@ export default function Contas({
   editar,
   remover,
 }) {
+  const [checklistAberto, setChecklistAberto] = useState(false);
   function dataBR(data) {
     if (!data || !data.includes("-")) return data || "";
 
@@ -96,6 +100,9 @@ export default function Contas({
 
   return (
     <>
+      <button type="button" style={{...styles.botao,marginBottom:12}} aria-expanded={checklistAberto} onClick={()=>setChecklistAberto(v=>!v)}>{checklistAberto?"Fechar checklist":"Checklist"}</button>
+      <div style={{display:"flex",flexWrap:"wrap",gap:16,alignItems:"flex-start"}}>
+      <div style={{flex:"3 1 600px",minWidth:0}}>
       <div style={styles.resumoFiltro}>
         <span>
           <strong>Contas:</strong> {contas.length}
@@ -231,6 +238,9 @@ export default function Contas({
           ])}
         />
       </Card>
+      </div>
+      <aside hidden={!checklistAberto} style={{flex:"1 1 280px",minWidth:0}}><ContasRecorrentes {...{recorrencias, atualizarRecorrencias, contas, moeda}} /></aside>
+      </div>
     </>
   );
 }

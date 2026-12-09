@@ -80,7 +80,7 @@ export default function CardEstoque({
   const detalheRibbon = detalhesRibbon();
 
   return (
-    <div
+    <div className="nx-stock-card"
       style={{
         background: "linear-gradient(180deg, #111827 0%, #020617 100%)",
         border: "1px solid rgba(148,163,184,0.18)",

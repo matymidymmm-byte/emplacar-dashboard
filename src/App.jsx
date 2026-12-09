@@ -9,6 +9,7 @@ import {
   setDoc,
   addDoc,
   getDocs,
+  runTransaction,
 } from "firebase/firestore";
 import DadosEmpresa from "./pages/DadosEmpresa.jsx";
 
@@ -27,6 +28,10 @@ import Pendencias from "./pages/Pendencias.jsx";
 import Estoque from "./pages/Estoque.jsx";
 const EstoqueOtimizado = memo(Estoque);
 import Importacao from "./pages/Importacao.jsx";
+function ImportacaoInterna({props, tipo}) {
+ const [aberto,setAberto]=useState(false);
+ return <div style={{marginBottom:12}}><button style={styles.botao} onClick={()=>{props.setTextoImportacao("");props.setResultadoImportacao("");setAberto(v=>!v);}}>{aberto?"Fechar importação":"Importar Excel"}</button>{aberto&&<Importacao {...props} aba={tipo}/>}</div>;
+}
 import RelatorioDiario from "./pages/RelatorioDiario.jsx";
 import Login from "./pages/Login.jsx";
 import Acessos from "./pages/Acessos.jsx";
@@ -312,7 +317,10 @@ function Sistema({ usuario, acesso, trocarEmpresaSuperadmin }) {
   const podeSalvarRef = useRef(false);
 
   const [nuvemCarregada, setNuvemCarregada] = useState(false);
+  const [tema, setTema] = useState(() => { try { return localStorage.getItem("nexora-tema") === "escuro" ? "escuro" : "claro"; } catch { return "claro"; } });
+  useEffect(() => { try { localStorage.setItem("nexora-tema", tema); } catch {} }, [tema]);
   const [menuMobile, setMenuMobile] = useState(false);
+  const [menuRecolhido, setMenuRecolhido] = useState(false);
   const [mobile, setMobile] = useState(window.innerWidth <= 900);
 
   const [aba, setAba] = useState("Dashboard");
@@ -385,6 +393,7 @@ function Sistema({ usuario, acesso, trocarEmpresaSuperadmin }) {
   
   const [saidas, setSaidas] = useState([]);
   const [contas, setContas] = useState([]);
+  const [recorrencias, setRecorrencias] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [movimentacoesCaixaBanco, setMovimentacoesCaixaBanco] = useState([]);
   const [estoqueCompras, setEstoqueCompras] = useState([]);
@@ -484,6 +493,7 @@ setFechamentoProvavel(dados.fechamentoProvavel || "");
 
         setSaidas(Array.isArray(dados.saidas) ? dados.saidas : []);
         setContas(Array.isArray(dados.contas) ? dados.contas : []);
+        setRecorrencias(Array.isArray(dados.recorrencias) ? dados.recorrencias : []);
         setClientes(Array.isArray(dados.clientes) ? dados.clientes : []);
 
         setMovimentacoesCaixaBanco(
@@ -570,6 +580,7 @@ setFechamentoProvavel(dados.fechamentoProvavel || "");
           entradas: [],
           saidas: [],
           contas: [],
+          recorrencias: [],
           clientes: [],
           movimentacoesCaixaBanco: [],
           estoqueCompras: [],
@@ -830,6 +841,7 @@ async function salvarFimPeriodo(valor) {
         entradas,
         saidas,
         contas,
+        recorrencias,
         clientes,
         movimentacoesCaixaBanco,
 
@@ -875,6 +887,7 @@ async function salvarFimPeriodo(valor) {
         entradas,
         saidas,
         contas,
+        recorrencias,
         clientes,
         movimentacoesCaixaBanco,
 
@@ -896,6 +909,7 @@ async function salvarFimPeriodo(valor) {
           entradas: backup.entradas || [],
           saidas: backup.saidas || [],
           contas: backup.contas || [],
+          recorrencias: backup.recorrencias || [],
           clientes: backup.clientes || [],
           movimentacoesCaixaBanco:
   backup.movimentacoesCaixaBanco || [],
@@ -1057,6 +1071,7 @@ useEffect(() => {
         entradas,
         saidas,
         contas,
+        recorrencias,
         clientes,
         movimentacoesCaixaBanco,
 
@@ -1086,6 +1101,7 @@ useEffect(() => {
     entradas,
     saidas,
     contas,
+    recorrencias,
     clientes,
     movimentacoesCaixaBanco,
 
@@ -2158,11 +2174,39 @@ function montarPrecosServicosCliente(cliente) {
   }
 
 
+  async function atualizarRecorrencias(acao, item) {
+    if (!podeOperarSistema || !nuvemCarregada) return false;
+    try {
+      await runTransaction(db, async tx => {
+        const snap = await tx.get(docSistema);
+        const dados = snap.data() || {};
+        let regras = Array.isArray(dados.recorrencias) ? [...dados.recorrencias] : [];
+        const lista = [...(dados.contas || [])];
+        if (acao === "salvar") regras = [...regras.filter(r => r.id !== item.id), item];
+        if (acao === "importar") {
+          const normalizar = n => String(n).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+          const nomes = new Set(regras.map(r=>normalizar(r.nome)));
+          for (const r of item) { const nome=normalizar(r.nome); if(!nomes.has(nome)){regras.push(r);nomes.add(nome);} }
+        }
+        if (acao === "excluir") regras = regras.filter(r => r.id !== item.id);
+        if (acao === "lancar") {
+          const r = regras.find(x => x.id === item.id);
+          if (!r || r.ativa === false) throw Error("Cadastro indisponível");
+          const mes = new Intl.DateTimeFormat("sv-SE", {timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit"}).format(new Date());
+          const id = `rec-${r.id}-${mes}`;
+          if (!lista.some(c => c.id === id || (c.recorrenciaId === r.id && c.competencia === mes))) lista.unshift({id,recorrenciaId:r.id,competencia:mes,conta:r.nome,valor:0,vencimento:"",formaPagamento:"Pix",status:"Pendente",dataPagamento:"",saidaGeradaId:""});
+        }
+        if (JSON.stringify(regras)!==JSON.stringify(dados.recorrencias || []) || lista.length !== (dados.contas || []).length) tx.update(docSistema,{recorrencias:regras, contas:lista});
+      });
+    return true;
+    } catch(e) { console.error(e); if(acao !== "gerar") alert("Não foi possível salvar a conta recorrente."); return false; }
+  }
   function alternarConta(id) {
     const conta = contas.find((x) => String(x.id) === String(id));
 
     if (!conta) return;
 
+    if (conta.recorrenciaId && conta.status !== "Pago" && (!conta.vencimento || !(Number(conta.valor)>0))) { alert("Informe o valor e vencimento antes de pagar."); return; }
     const novoStatus = conta.status === "Pago" ? "Pendente" : "Pago";
 
     let saidaGeradaId = conta.saidaGeradaId || "";
@@ -2824,6 +2868,8 @@ setFechamentoProvavel,
     setSaidas,
     contas,
     setContas,
+    recorrencias,
+    atualizarRecorrencias,
     clientes,
     setClientes,
 
@@ -2933,7 +2979,7 @@ setEstoqueResumoGlobal,
   };
 
   return (
-    <div style={styles.app}>
+    <div className="nexora-shell" data-tema={tema} style={styles.app}>
       {mobile && (
         <button
           onClick={() => setMenuMobile(!menuMobile)}
@@ -2972,27 +3018,35 @@ setEstoqueResumoGlobal,
       <Sidebar
         {...propsGlobais}
         mobile={mobile}
+        menuRecolhido={!mobile && menuRecolhido}
+        setMenuRecolhido={setMenuRecolhido}
         menuMobile={menuMobile}
         setMenuMobile={setMenuMobile}
         usuario={usuario}
         trocarEmpresaSuperadmin={trocarEmpresaSuperadmin}
       />
 
-      <main
+      <main className="nx-main" data-menu-recolhido={!mobile && menuRecolhido}
         style={{
           ...styles.main,
+          minWidth: 0,
           paddingTop: mobile ? 76 : styles.main.padding,
         }}
       >
+        <div className="nx-topbar">
+        {!mobile && menuRecolhido && <button type="button" style={{...styles.botao,marginBottom:0}} aria-label="Expandir menu lateral" onClick={()=>setMenuRecolhido(false)}>☰ Menu</button>}
+        <div className="nexora-themebar"><button type="button" style={styles.botaoCinza} onClick={() => setTema(t => t === "claro" ? "escuro" : "claro")} aria-label="Alternar tema">{tema === "claro" ? "☾ Tema escuro" : "☀ Tema claro"}</button></div>
+        </div>
+        <div className="nx-workspace">
         {aba === "Dashboard" && <Dashboard {...propsGlobais} />}
 
         {aba === "Histórico Financeiro" && (
           <HistoricoFinanceiro {...propsGlobais} />
         )}
 
-        {aba === "Entradas" && <Entradas {...propsGlobais} />}
-        {aba === "Saídas" && <Saidas {...propsGlobais} />}
-        {aba === "Contas a Pagar" && <Contas {...propsGlobais} />}
+        {aba === "Entradas" && <Entradas {...propsGlobais} importacao={<Importacao {...propsGlobais} aba="Importar Entradas"/>} />}
+        {aba === "Saídas" && <Saidas {...propsGlobais} importacao={<Importacao {...propsGlobais} aba="Importar Saídas"/>} />}
+        {aba === "Contas a Pagar" && <><ImportacaoInterna key="contas" props={propsGlobais} tipo="Importar Contas"/><Contas {...propsGlobais} /></>}
         {aba === "Clientes" && <Clientes {...propsGlobais} />}
         {aba === "Movimentações Internas" && (
   <MovimentacoesInternas {...propsGlobais} />
@@ -3076,6 +3130,7 @@ setEstoqueResumoGlobal,
         {aba === "Histórico de Alterações" && (
           <HistoricoAlteracoes {...propsGlobais} />
         )}
+        </div>
       </main>
     </div>
   );

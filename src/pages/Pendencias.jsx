@@ -596,6 +596,7 @@
                   Ver relação
                 </button>
 
+                <details className="nx-row-actions"><summary aria-label="Mais ações">⋯</summary><div className="nx-row-actions-list">
                 <button
                   style={styles.copiar}
                   onClick={() => abrirWhatsAppCobranca(pendencia)}
@@ -616,6 +617,7 @@
                 >
                   Gerar PDF
                 </button>
+                </div></details>
               </div>,
             ])}
           />

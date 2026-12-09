@@ -60,6 +60,7 @@ export default function Kpi({ titulo, valor, subtitulo = "" }) {
 
   return (
     <div
+      className="nx-kpi" data-tone={tema.cor === "#ef4444" ? "danger" : tema.cor === "#f59e0b" ? "warning" : ["#22c55e", "#14b8a6"].includes(tema.cor) ? "success" : tema.cor === "#8b5cf6" ? "neutral" : "primary"}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{
@@ -73,8 +74,9 @@ export default function Kpi({ titulo, valor, subtitulo = "" }) {
         transition: "all 0.22s ease",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <div className="nx-kpi-body" style={{ display: "flex", alignItems: "center", gap: 12 }}>
         <div
+          className="nx-kpi-icon"
           style={{
             width: 44,
             height: 44,
@@ -93,8 +95,8 @@ export default function Kpi({ titulo, valor, subtitulo = "" }) {
           {pegarIcone()}
         </div>
 
-        <div style={{ minWidth: 0 }}>
-          <p
+        <div className="nx-kpi-copy" style={{ minWidth: 0 }}>
+          <p className="nx-kpi-label"
             style={{
               margin: 0,
               marginBottom: 8,
@@ -109,7 +111,7 @@ export default function Kpi({ titulo, valor, subtitulo = "" }) {
             {titulo}
           </p>
 
-          <strong
+          <strong className="nx-kpi-value"
   style={{
     fontSize: 19,
     color: tema.cor,

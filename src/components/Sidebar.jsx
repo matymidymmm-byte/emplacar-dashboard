@@ -76,6 +76,8 @@ setMovimentacoesCaixaBanco,
 
   mobile,
   menuMobile,
+  menuRecolhido = false,
+  setMenuRecolhido,
   setMenuMobile,
 
   usuario,
@@ -114,9 +116,6 @@ setMovimentacoesCaixaBanco,
     "Controle de Estoque",
     "Relatório Diário",
     "Histórico Financeiro",
-    "Importar Entradas",
-    "Importar Saídas",
-    "Importar Contas",
   ];
 
   const menusAdministrativos = [];
@@ -377,6 +376,7 @@ setMovimentacoesCaixaBanco,
     <aside
       style={{
         ...styles.sidebar,
+        display: menuRecolhido ? "none" : styles.sidebar.display,
        position: mobile ? "fixed" : "sticky",
 left: mobile && !menuMobile ? "-100%" : 0,
 top: 0,
@@ -390,6 +390,7 @@ transition: mobile ? "left 0.28s ease" : "none",
 boxShadow: mobile ? "0 0 40px rgba(0,0,0,0.55)" : "none",
       }}
     >
+      {!mobile && <button type="button" style={{...styles.botao,alignSelf:"flex-end",padding:"6px 10px"}} aria-label="Recolher menu lateral" title="Recolher menu lateral" onClick={()=>setMenuRecolhido(true)}>☰ ‹</button>}
       <div
         style={{
           ...styles.logoBox,

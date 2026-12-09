@@ -91,13 +91,13 @@ export default function GraficoLinha({
           <XAxis
             dataKey="data"
             tickFormatter={dataCurta}
-            tick={{ fill: "#cbd5e1", fontSize: 11 }}
+            tick={{ fill: "var(--nx-chart-axis, #cbd5e1)", fontSize: 12 }}
             axisLine={{ stroke: "rgba(148, 163, 184, 0.25)" }}
             tickLine={{ stroke: "rgba(148, 163, 184, 0.25)" }}
           />
 
           <YAxis
-            tick={{ fill: "#cbd5e1", fontSize: 11 }}
+            tick={{ fill: "var(--nx-chart-axis, #cbd5e1)", fontSize: 12 }}
             axisLine={{ stroke: "rgba(148, 163, 184, 0.25)" }}
             tickLine={{ stroke: "rgba(148, 163, 184, 0.25)" }}
           />
@@ -148,7 +148,7 @@ export default function GraficoLinha({
 label={{
   position: "top",
   fontSize: 10,
-  fill: "#94a3b8",
+  fill: "var(--nx-chart-axis, #94a3b8)",
   formatter: (valor) =>
     valor >= 1000
       ? `R$ ${(valor / 1000).toFixed(1)}k`

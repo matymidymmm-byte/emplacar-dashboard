@@ -694,7 +694,8 @@ return (
       </div>
 
       <Card titulo="Status da Meta">
-        <div style={styles.kpisModernos}>
+        <div className="nx-meta-progress"><strong>{percentualMeta.toFixed(1)}%</strong><span>{moeda.format(faturadoAteHoje)} / {moeda.format(metaMensal || 0)}</span><progress max={100} value={Math.max(0, Math.min(100, percentualMeta || 0))}/></div>
+        <div className="nx-meta-metrics" style={styles.kpisModernos}>
           <Kpi titulo="Meta Mensal" valor={moeda.format(metaMensal || 0)} />
 
           <Kpi titulo="Faturado até hoje" valor={moeda.format(faturadoAteHoje)} />
@@ -711,7 +712,7 @@ return (
           <Kpi titulo="Projeção" valor={moeda.format(projecaoMeta)} />
         </div>
 
-        <div
+        <div className="nx-meta-status"
           style={{
             marginTop: 16,
             padding: 18,

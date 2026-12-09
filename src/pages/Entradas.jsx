@@ -265,7 +265,9 @@ export default function Entradas({
   remover,
   inicioMes,
   fimMes,
+  importacao,
 }) {
+  const [painel, setPainel] = useState("inicio");
   const formRef = useRef(null);
   const scrollAnteriorRef = useRef(0);
 
@@ -294,6 +296,7 @@ export default function Entradas({
 
   useEffect(() => {
     if (editando.tipo === "entrada") {
+      setPainel("lancar");
       scrollAnteriorRef.current = window.scrollY;
 
       setTimeout(() => {
@@ -330,6 +333,10 @@ export default function Entradas({
 
   return (
     <>
+      <nav className="nexora-ribbon" aria-label="Ferramentas da página">
+        {[["inicio","Página inicial"],["lancar","Lançar entrada"],["importar","Importar"],["ferramentas","Ferramentas"],["exibir","Exibir"]].map(([id,label]) => <button key={id} type="button" aria-pressed={painel===id} style={painel===id?styles.botao:styles.botaoCinza} onClick={()=>setPainel(p=>p===id?"inicio":id)}>{label}</button>)}
+      </nav>
+      <div hidden={painel!=="importar"}>{importacao}</div>
       <div style={styles.resumoFiltro}>
         <span>
           <strong>Entradas:</strong>{" "}
@@ -352,7 +359,7 @@ export default function Entradas({
         </span>
       </div>
 
-      <div style={styles.acoes}>
+      <div hidden={painel!=="exibir"}><div style={styles.acoes}>
         <button
           style={
             modoVisualizacao === "periodo"
@@ -380,6 +387,8 @@ export default function Entradas({
         </button>
       </div>
 
+      </div>
+      <div hidden={painel!=="lancar"}>
       <FormularioEntrada
         entradaForm={entradaForm}
         clientes={clientes}
@@ -391,8 +400,10 @@ export default function Entradas({
         scrollAnteriorRef={scrollAnteriorRef}
       />
 
+      </div>
       <Card titulo="Entradas cadastradas">
         <TabelaEntradas
+          mostrarFerramentas={painel==="ferramentas"}
           entradas={entradasVisiveis}
           setEntradas={setEntradas}
           registrarAlteracao={registrarAlteracao}

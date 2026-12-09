@@ -4,6 +4,7 @@ import styles from "../styles/styles.js";
 
 export default function TabelaEntradas({
   entradas,
+  mostrarFerramentas = true,
   setEntradas,
   moeda,
   editar,
@@ -12,6 +13,15 @@ export default function TabelaEntradas({
   registrarAlteracao, editando,
 }) {
   const [detalhesAbertos, setDetalhesAbertos] = useState({});
+  useEffect(() => {
+    const fecharFora = (event) => {
+      if (!event.target.closest?.('[data-nx-entrada-detalhes], [data-nx-entrada-toggle]')) setDetalhesAbertos({});
+    };
+    const fecharEscape = (event) => { if (event.key === 'Escape') setDetalhesAbertos({}); };
+    document.addEventListener('pointerdown', fecharFora);
+    document.addEventListener('keydown', fecharEscape);
+    return () => { document.removeEventListener('pointerdown', fecharFora); document.removeEventListener('keydown', fecharEscape); };
+  }, []);
   const [copiados, setCopiados] = useState({});
   const [selecionados, setSelecionados] = useState([]);
   const [filtros, setFiltros] = useState({});
@@ -215,10 +225,14 @@ OBSERVAÇÃO: ${item.observacao || ""}`,
 
     return (
       <button
-        style={copiados[chave] ? styles.copiado : styles.copiar}
+        type="button"
+        className="nx-detail-copy"
+        data-copied={!!copiados[chave]}
+        title={copiados[chave] ? 'Copiado' : `Copiar ${label}`}
+        aria-label={copiados[chave] ? 'Copiado' : `Copiar ${label}`}
         onClick={() => copiarTexto(item[campo], chave)}
       >
-        {copiados[chave] ? "Copiado" : `Copiar ${label}`}
+        {copiados[chave] ? '✓' : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>}
       </button>
     );
   }
@@ -233,42 +247,15 @@ OBSERVAÇÃO: ${item.observacao || ""}`,
             ? `Tem observação: ${item.observacao}`
             : "Ver detalhes"
         }
-        style={{
-          position: "relative",
-          background: possuiObservacao ? "#1d4ed8" : "#243041",
-          border: possuiObservacao ? "1px solid #60a5fa" : "none",
-          color: "#fff",
-          borderRadius: 10,
-          padding: "5px 8px",
-          cursor: "pointer",
-          fontSize: 16,
-          boxShadow: possuiObservacao
-            ? "0 0 0 2px rgba(96,165,250,0.18)"
-            : "none",
-        }}
-        onClick={() =>
-          setDetalhesAbertos({
-            ...detalhesAbertos,
-            [item.id]: !detalhesAbertos[item.id],
-          })
-        }
+        type="button"
+        className="nx-detail-toggle"
+        data-nx-entrada-toggle
+        aria-label="Detalhes do registro"
+        aria-expanded={!!detalhesAbertos[item.id]}
+        onClick={() => setDetalhesAbertos(old => old[item.id] ? {} : { [item.id]: true })}
       >
-        {possuiObservacao ? "💬" : "⋮"}
-
-        {possuiObservacao && (
-          <span
-            style={{
-              position: "absolute",
-              top: -4,
-              right: -4,
-              width: 9,
-              height: 9,
-              background: "#facc15",
-              borderRadius: "50%",
-              border: "1px solid #0f172a",
-            }}
-          />
-        )}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+        {possuiObservacao && <span className="nx-detail-note"/>}
       </button>
     );
   }
@@ -309,6 +296,7 @@ OBSERVAÇÃO: ${item.observacao || ""}`,
         </span>
       </div>
 
+      <div hidden={!mostrarFerramentas}>
       <div
         style={{
           background: "#0f172a",
@@ -391,6 +379,7 @@ OBSERVAÇÃO: ${item.observacao || ""}`,
         </button>
       </div>
 
+      </div>
       <div style={styles.tabelaBox}>
         <table
           style={{
@@ -415,7 +404,7 @@ OBSERVAÇÃO: ${item.observacao || ""}`,
           <thead>
             <tr>
               {colunas.map((coluna) => (
-                <th key={coluna} style={styles.th}>
+                <th key={coluna} style={styles.th} className={coluna === "Ações" ? "nx-detail-action-cell" : undefined}>
                   {coluna}
                 </th>
               ))}
@@ -580,13 +569,13 @@ OBSERVAÇÃO: ${item.observacao || ""}`,
 
                           <td style={styles.td}>{formatarData(x.diaPago)}</td>
 
-                          <td style={styles.td}>
+                          <td style={styles.td} className="nx-detail-action-cell">
                             <BotaoDetalhes item={x} />
                           </td>
                         </tr>
 
                         {detalhesAbertos[x.id] && (
-                          <tr>
+                          <tr data-nx-entrada-detalhes>
                             <td
                               colSpan={10}
                               style={{
@@ -598,7 +587,7 @@ OBSERVAÇÃO: ${item.observacao || ""}`,
                                 style={{
                                   ...styles.detalheGrid,
                                   gridTemplateColumns:
-                                    "repeat(auto-fit,minmax(140px,1fr))",
+                                    "repeat(auto-fit,minmax(155px,1fr))",
                                   gap: 12,
                                 }}
                               >
@@ -737,14 +726,14 @@ OBSERVAÇÃO: ${item.observacao || ""}`,
 
                                 <button
                                   style={styles.editar}
-                                  onClick={() => editar("entrada", x)}
+                                  onClick={() => { setDetalhesAbertos({}); editar("entrada", x); }}
                                 >
                                   Editar
                                 </button>
 
                                 <button
                                   style={styles.excluir}
-                                  onClick={() => remover("entrada", x.id)}
+                                  onClick={() => { setDetalhesAbertos({}); remover("entrada", x.id); }}
                                 >
                                   Excluir
                                 </button>

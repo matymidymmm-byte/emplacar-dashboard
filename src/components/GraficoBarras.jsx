@@ -79,7 +79,7 @@ export default function GraficoBarras({
             <>
               <XAxis
                 type="number"
-                tick={{ fill: "#cbd5e1", fontSize: 11 }}
+                tick={{ fill: "var(--nx-chart-axis, #cbd5e1)", fontSize: 12 }}
                 axisLine={{ stroke: "rgba(148, 163, 184, 0.25)" }}
                 tickLine={{ stroke: "rgba(148, 163, 184, 0.25)" }}
               />
@@ -88,7 +88,7 @@ export default function GraficoBarras({
                 type="category"
                 dataKey={xKey}
                 width={120}
-                tick={{ fill: "#cbd5e1", fontSize: 11 }}
+                tick={{ fill: "var(--nx-chart-axis, #cbd5e1)", fontSize: 12 }}
                 axisLine={{ stroke: "rgba(148, 163, 184, 0.25)" }}
                 tickLine={{ stroke: "rgba(148, 163, 184, 0.25)" }}
               />
@@ -98,13 +98,13 @@ export default function GraficoBarras({
               <XAxis
                 dataKey={xKey}
                 tickFormatter={xKey === "data" ? dataCurta : undefined}
-                tick={{ fill: "#cbd5e1", fontSize: 11 }}
+                tick={{ fill: "var(--nx-chart-axis, #cbd5e1)", fontSize: 12 }}
                 axisLine={{ stroke: "rgba(148, 163, 184, 0.25)" }}
                 tickLine={{ stroke: "rgba(148, 163, 184, 0.25)" }}
               />
 
               <YAxis
-                tick={{ fill: "#cbd5e1", fontSize: 11 }}
+                tick={{ fill: "var(--nx-chart-axis, #cbd5e1)", fontSize: 12 }}
                 axisLine={{ stroke: "rgba(148, 163, 184, 0.25)" }}
                 tickLine={{ stroke: "rgba(148, 163, 184, 0.25)" }}
               />
@@ -137,7 +137,7 @@ export default function GraficoBarras({
           <Bar
             dataKey={dataKey}
             name={nome}
-            fill="#7c3aed"
+            fill="var(--nx-chart-bar, #7c3aed)"
             radius={horizontal ? [0, 8, 8, 0] : [8, 8, 0, 0]}
           >
             <LabelList
@@ -145,7 +145,7 @@ export default function GraficoBarras({
               position={horizontal ? "right" : "top"}
               formatter={valorCurto}
               style={{
-                fill: "#f8fafc",
+                fill: "var(--nx-chart-axis, #f8fafc)",
                 fontSize: 11,
                 fontWeight: "bold",
               }}

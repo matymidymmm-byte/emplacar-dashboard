@@ -22,7 +22,9 @@ export default function Saidas({
   remover,
   inicioMes,
   fimMes,
+  importacao,
 }) {
+  const [painel, setPainel] = useState("inicio");
   const formRef = useRef(null);
   const scrollAnteriorRef = useRef(0);
   const [modoVisualizacao, setModoVisualizacao] = useState("periodo");
@@ -55,6 +57,7 @@ useEffect(() => {
 
   useEffect(() => {
     if (editando.tipo === "saida") {
+      setPainel("lancar");
       scrollAnteriorRef.current = window.scrollY;
 
       setTimeout(() => {
@@ -235,6 +238,10 @@ useEffect(() => {
     </div>
   </div>
 )}
+      <nav className="nexora-ribbon" aria-label="Ferramentas da página">
+        {[["inicio","Página inicial"],["lancar","Lançar saída"],["importar","Importar"],["exibir","Exibir"]].map(([id,label]) => <button key={id} type="button" aria-pressed={painel===id} style={painel===id?styles.botao:styles.botaoCinza} onClick={()=>setPainel(p=>p===id?"inicio":id)}>{label}</button>)}
+      </nav>
+      <div hidden={painel!=="importar"}>{importacao}</div>
       <div style={styles.resumoFiltro}>
         <span>
           <strong>Visualização:</strong>{" "}
@@ -258,7 +265,7 @@ useEffect(() => {
         </span>
       </div>
 
-      <div style={styles.acoes}>
+      <div hidden={painel!=="exibir"}><div style={styles.acoes}>
         <button
           style={
             modoVisualizacao === "periodo"
@@ -291,7 +298,8 @@ useEffect(() => {
         </button>
       </div>
 
-      <div ref={formRef}>
+      </div>
+      <div hidden={painel!=="lancar"} ref={formRef}>
         <Card
           titulo={
             editando.tipo === "saida" ? "Editando saída" : "Lançar saída"
@@ -406,6 +414,9 @@ useEffect(() => {
             )}
           </div>
 
+        </Card>
+      </div>
+      <div><Card titulo="Saídas cadastradas">
           <Tabela
             aoFiltrar={setDadosFiltrados}
             colunas={[

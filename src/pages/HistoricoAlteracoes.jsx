@@ -374,7 +374,7 @@ export default function HistoricoAlteracoes({
       </div>
 
       <div style={tabelaBox}>
-        <table style={tabela}>
+        <table className="nx-audit-table" style={tabela}>
           <thead>
             <tr>
               <th style={th}>Data/Hora</th>

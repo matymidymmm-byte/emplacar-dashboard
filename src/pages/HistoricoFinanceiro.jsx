@@ -683,8 +683,8 @@ export default function HistoricoFinanceiro({
           marginBottom: 0,
           padding: 16,
           background: destaque
-            ? "linear-gradient(135deg, rgba(37,99,235,0.28) 0%, rgba(124,58,237,0.24) 55%, rgba(14,165,233,0.14) 100%)"
-            : "linear-gradient(180deg, #131c31 0%, #0f172a 100%)",
+            ? "var(--nx-closing-header, linear-gradient(135deg, rgba(37,99,235,0.28) 0%, rgba(124,58,237,0.24) 55%, rgba(14,165,233,0.14) 100%))"
+            : "var(--nx-closing-surface, linear-gradient(180deg, #131c31 0%, #0f172a 100%))",
           border: destaque
             ? "1px solid rgba(147,197,253,0.38)"
             : "1px solid rgba(51,65,85,0.95)",
@@ -791,7 +791,7 @@ boxShadow: "0 12px 30px rgba(0,0,0,0.35)",
         style={{
           ...styles.kpi,
           background:
-            "linear-gradient(135deg, rgba(15,23,42,0.98) 0%, rgba(30,41,59,0.92) 100%)",
+            "var(--nx-closing-surface, linear-gradient(135deg, rgba(15,23,42,0.98) 0%, rgba(30,41,59,0.92) 100%))",
           border: `1px solid ${cor}44`,
           boxShadow: `0 12px 28px rgba(0,0,0,0.35), 0 0 24px ${cor}16`,
           minHeight: 116,
@@ -1021,9 +1021,10 @@ boxShadow: "0 12px 30px rgba(0,0,0,0.35)",
               return (
                 <div
                   key={fechamento.id}
+                  className="nx-closing-card"
                   style={{
                     background:
-                      "linear-gradient(180deg, rgba(19,28,49,0.98) 0%, rgba(15,23,42,0.98) 100%)",
+                      "var(--nx-closing-surface, linear-gradient(180deg, rgba(19,28,49,0.98) 0%, rgba(15,23,42,0.98) 100%))",
                     border: "1px solid rgba(147,197,253,0.25)",
                     borderRadius: 26,
                     padding: 18,
@@ -1040,7 +1041,7 @@ boxShadow: "0 12px 30px rgba(0,0,0,0.35)",
                       padding: 16,
                       borderRadius: 22,
                       background:
-                        "linear-gradient(135deg, rgba(37,99,235,0.30) 0%, rgba(124,58,237,0.25) 60%, rgba(14,165,233,0.14) 100%)",
+                        "var(--nx-closing-header, linear-gradient(135deg, rgba(37,99,235,0.30) 0%, rgba(124,58,237,0.25) 60%, rgba(14,165,233,0.14) 100%))",
                       border: "1px solid rgba(147,197,253,0.30)",
                       display: "flex",
                       alignItems: "center",
