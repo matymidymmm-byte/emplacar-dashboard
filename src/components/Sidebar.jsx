@@ -1,3 +1,4 @@
+import { salvarSistema } from "../services/armazenamentoEntradas.js";
 import { useState } from "react";
 import {
   LayoutDashboard,
@@ -301,7 +302,7 @@ setMovimentacoesCaixaBanco,
           historicoFechamentos: dados.historicoFechamentos || [],
         };
 
-        await setDoc(docSistema, novoSistema, { merge: true });
+        await salvarSistema(docSistema, novoSistema, { merge: true });
 
         setEntradas(novoSistema.entradas);
         setSaidas(novoSistema.saidas);
@@ -355,7 +356,7 @@ setMovimentacoesCaixaBanco,
       historicoFechamentos: [],
     };
 
-    await setDoc(docSistema, sistemaVazio, { merge: true });
+    await salvarSistema(docSistema, sistemaVazio, { merge: true });
 
     setEntradas([]);
     setSaidas([]);

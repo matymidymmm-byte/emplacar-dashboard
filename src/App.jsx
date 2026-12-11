@@ -1,3 +1,5 @@
+import { salvarBackup, lerBackup, limparBackupsAntigos } from "./services/armazenamentoBackups.js";
+import { salvarSistema, observarSistema } from "./services/armazenamentoEntradas.js";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import MovimentacoesInternas from "./pages/MovimentacoesInternas.jsx";
 import PortalSuperadmin from "./pages/PortalSuperadmin.jsx";
@@ -442,7 +444,7 @@ function Sistema({ usuario, acesso, trocarEmpresaSuperadmin }) {
   }, []);
 
   useEffect(() => {
-    const cancelar = onSnapshot(docSistema, async (snapshot) => {
+    const cancelar = observarSistema(docSistema, async (snapshot) => {
       podeSalvarRef.current = false;
 
       if (snapshot.exists()) {
@@ -469,7 +471,7 @@ if (
 }
 
         if (!Array.isArray(dados.historicoFechamentos)) {
-          await setDoc(docSistema, { historicoFechamentos: [] }, { merge: true });
+          await salvarSistema(docSistema, { historicoFechamentos: [] }, { merge: true });
         }
 
         setEntradas(Array.isArray(dados.entradas) ? dados.entradas : []);
@@ -576,7 +578,7 @@ setFechamentoProvavel(dados.fechamentoProvavel || "");
 });
         
       } else {
-        await setDoc(docSistema, {
+        await salvarSistema(docSistema, {
           entradas: [],
           saidas: [],
           contas: [],
@@ -766,8 +768,7 @@ setFechamentoProvavel(dados.fechamentoProvavel || "");
     if (!nuvemCarregadaRef.current) return;
     if (!podeSalvarRef.current) return;
 
-    await setDoc(
-      docSistema,
+    await salvarSistema(docSistema,
       {
         [campo]: valor,
       },
@@ -777,8 +778,7 @@ setFechamentoProvavel(dados.fechamentoProvavel || "");
   async function salvarInicioPeriodo(valor) {
   setInicioMes(valor);
 
-  await setDoc(
-    docSistema,
+  await salvarSistema(docSistema,
     {
       inicioPeriodoSalvo: valor,
     },
@@ -789,8 +789,7 @@ setFechamentoProvavel(dados.fechamentoProvavel || "");
 async function salvarFimPeriodo(valor) {
   setFimMes(valor);
 
-  await setDoc(
-    docSistema,
+  await salvarSistema(docSistema,
     {
       fimPeriodoSalvo: valor,
     },
@@ -800,8 +799,7 @@ async function salvarFimPeriodo(valor) {
 
   async function salvarDadosEmpresa() {
     try {
-      await setDoc(
-        docSistema,
+      await salvarSistema(docSistema,
         {
           ...dadosEmpresa,
         },
@@ -853,11 +851,13 @@ async function salvarFimPeriodo(valor) {
         historicoAlteracoes,
 
         metaMensal,
+        inicioPeriodoSalvo,
         inicioMes,
         fimMes,
       };
 
-      await setDoc(docBackup(idBackup), backup);
+      await salvarBackup(docBackup(idBackup), backup);
+      await lerBackup(docBackup(idBackup));
 
       alert("Backup criado com sucesso.");
     } catch (erro) {
@@ -880,7 +880,8 @@ async function salvarFimPeriodo(valor) {
     try {
       const backupSegurancaId = `ANTES-RESTAURAR-${Date.now()}`;
 
-      await setDoc(docBackup(backupSegurancaId), {
+      const dadosRestaurar = await lerBackup(docBackup(backup.id));
+      await salvarBackup(docBackup(backupSegurancaId), {
         criadoEm: new Date().toISOString(),
         tipo: "backup-seguranca-restauracao",
 
@@ -899,12 +900,14 @@ async function salvarFimPeriodo(valor) {
         historicoAlteracoes,
 
         metaMensal,
+        inicioPeriodoSalvo,
         inicioMes,
         fimMes,
       });
 
-      await setDoc(
-        docSistema,
+      await lerBackup(docBackup(backupSegurancaId));
+      backup = dadosRestaurar;
+      await salvarSistema(docSistema,
         {
           entradas: backup.entradas || [],
           saidas: backup.saidas || [],
@@ -1046,7 +1049,7 @@ useEffect(() => {
   }, [modoRibbonPadrao]);
 
   useEffect(() => {
-    if (!nuvemCarregada) return;
+    if (!nuvemCarregada || !podeGerenciarBackups) return;
 
     async function gerarBackupAutomatico() {
       const agora = new Date();
@@ -1055,7 +1058,7 @@ useEffect(() => {
 
       const hora = agora.getHours();
 
-      const backupJaFeitoHoje = localStorage.getItem("backupAutomaticoDia");
+      const backupJaFeitoHoje = localStorage.getItem(`backupAutomaticoDia:${empresaId}`);
 
       if (backupJaFeitoHoje === dataBackup) {
         return;
@@ -1083,18 +1086,25 @@ useEffect(() => {
         historicoAlteracoes,
 
         metaMensal,
+        inicioPeriodoSalvo,
         inicioMes,
         fimMes,
       };
 
-      await setDoc(docBackup(dataBackup), backup);
+      await salvarBackup(docBackup(dataBackup), backup);
+      await lerBackup(docBackup(dataBackup));
+      try {
+        await limparBackupsAntigos(docBackup(dataBackup));
+      } catch (erro) {
+        console.error("Erro na limpeza de backups antigos", erro);
+      }
 
-      localStorage.setItem("backupAutomaticoDia", dataBackup);
+      localStorage.setItem(`backupAutomaticoDia:${empresaId}`, dataBackup);
 
       console.log("✅ Backup automático criado");
     }
 
-    gerarBackupAutomatico();
+    gerarBackupAutomatico().catch(erro => console.error("Erro no backup automático", erro));
   }, [
     nuvemCarregada,
 
@@ -3106,9 +3116,9 @@ setEstoqueResumoGlobal,
                     {backup.id}
                   </div>
 
-                  <div>Entradas: {backup?.entradas?.length}</div>
-                  <div>Saídas: {backup?.saidas?.length}</div>
-                  <div>Contas: {backup?.contas?.length}</div>
+                  <div>Entradas: {backup?.totais?.entradas ?? backup?.entradas?.length}</div>
+                  <div>Saídas: {backup?.totais?.saidas ?? backup?.saidas?.length}</div>
+                  <div>Contas: {backup?.totais?.contas ?? backup?.contas?.length}</div>
 
                   {podeGerenciarBackups && (
                     <button
