@@ -3,6 +3,7 @@
   import * as XLSX from "xlsx";
   import html2canvas from "html2canvas";
 
+  import "./DashboardCompacto.css";
   import styles from "../styles/styles.js";
 
   import Card from "../components/Card.jsx";
@@ -12,6 +13,7 @@
   import Tabela from "../components/Tabela.jsx";
   import Campo from "../components/Campo.jsx";
   import {
+    CalendarDays,
     TrendingUp,
     Wallet,
     Landmark,
@@ -94,6 +96,28 @@ salvarFimPeriodo,
     podeEditarMeta = false,
   }) {
     const [modoDashboard, setModoDashboard] = useState("simples");
+    const painelExecutivoRef = useRef(null);
+    useLayoutEffect(() => {
+      if (modoDashboard !== "simples") return;
+      const painel = painelExecutivoRef.current;
+      const graficos = painel?.querySelector(".dashboard-graficos-executivos");
+      if (!graficos) return;
+      let frame;
+      const ajustar = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          const main = painel.closest(".nx-main");
+          const limite = Math.min(window.innerHeight, main?.getBoundingClientRect().bottom ?? window.innerHeight);
+          const altura = Math.max(180, Math.floor(limite - graficos.getBoundingClientRect().top - 12));
+          painel.style.setProperty("--nx-graph-box", `${altura}px`);
+        });
+      };
+      const observer = new ResizeObserver(ajustar);
+      [painel.closest(".nx-main"), painel.querySelector(".nx-dashboard-top"), painel.querySelector(".nx-kpis-principais"), painel.querySelector(".nx-meta-executiva")].filter(Boolean).forEach(el => observer.observe(el));
+      window.addEventListener("resize", ajustar);
+      ajustar();
+      return () => { observer.disconnect(); window.removeEventListener("resize", ajustar); cancelAnimationFrame(frame); };
+    }, [modoDashboard]);
 
   const modoDetalhado = modoDashboard === "detalhado";
   const modoFechamento = modoDashboard === "fechamento";
@@ -2618,9 +2642,9 @@ function CardRitmoMes({
       <div ref={conferenciaAreaRef}>
       <Card titulo="Conferência por Excel">
         <p style={{color:"#94a3b8",marginTop:0}}>Compare cada linha e coluna do Excel com o Nexora. A conferência não altera lançamentos.</p>
-        <div style={{display:"flex",gap:10,marginBottom:12,flexWrap:"wrap"}}>
+        <div className="nx-action-toolbar" style={{display:"flex",gap:10,marginBottom:12,flexWrap:"wrap"}}>
           {[["entradas","Entradas"],["saidas","Saídas"]].map(([chave,rotulo])=>(
-            <button key={chave} type="button" onClick={()=>{guardarPosicaoConferencia();setTipoConferenciaExcel(chave);setSelecionadosSync([]);}}
+            <button key={chave} type="button" aria-pressed={tipoConferenciaExcel===chave} onClick={()=>{guardarPosicaoConferencia();setTipoConferenciaExcel(chave);setSelecionadosSync([]);}}
               style={{...styles.botaoDashboard,background:tipoConferenciaExcel===chave?"#2563eb":"#334155"}}>{rotulo}</button>
           ))}
         </div>
@@ -2631,13 +2655,13 @@ function CardRitmoMes({
             <textarea value={textoConferenciaExcel} onChange={(e)=>{guardarPosicaoConferencia();atualizarCacheConferencia({texto:e.target.value});}}
               placeholder={`Cole aqui a tabela de ${tipoConferenciaExcel === "entradas" ? "entradas" : "saídas"} do Excel, incluindo o cabeçalho...`}
               style={{...styles.input,width:"100%",minHeight:180,resize:"vertical",fontFamily:"monospace",boxSizing:"border-box"}} />
-            <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
-              <button type="button" style={{...styles.botaoDashboard,background:"#15803d"}} onClick={()=>{setSelecionadosSync([]);executarConferenciaExcel();}}>Conferir Agora</button>
+            <div className="nx-action-toolbar" style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+              <button type="button" data-nx-primary="true" style={{...styles.botaoDashboard,background:"#15803d"}} onClick={()=>{setSelecionadosSync([]);executarConferenciaExcel();}}>Conferir Agora</button>
               <button type="button" style={styles.botaoDashboard} onClick={limparHistoricoConferencia}>Limpar histórico</button>
               <button type="button" style={styles.botaoDashboard} onClick={()=>{guardarPosicaoConferencia();setMostrarConferenciaExcel(false);}}>Fechar</button>
             </div>
             {erroCacheConferencia && <div role="alert" style={{color:"#fca5a5"}}>{erroCacheConferencia}</div>}
-            {resultadoConferenciaExcel && <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
+            {resultadoConferenciaExcel && <div className="nx-action-toolbar" style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
               {podeOperarSistema && <><button type="button" style={{...styles.botaoDashboard,background:"#15803d"}} onClick={()=>sincronizarExcel(false)}>Sincronizar todos com Excel</button><button type="button" style={styles.botaoDashboard} disabled={!selecionadosSync.length} onClick={()=>sincronizarExcel(true)}>Sincronizar selecionados ({selecionadosSync.length})</button><button type="button" style={styles.botaoDashboard} disabled={!cacheConferencia[tipoConferenciaExcel]?.ultimaSync?.length} onClick={desfazerSyncExcel}>Desfazer última sincronização</button></>}
               <button type="button" style={styles.botaoDashboard} onClick={()=>baixarConferencia("pdf")}>Baixar PDF</button>
               <button type="button" style={styles.botaoDashboard} onClick={()=>baixarConferencia("xlsx")}>Baixar Excel</button>
@@ -2818,6 +2842,217 @@ function CardRitmoMes({
       </div>
     </div>
   )}
+        {modoDashboard === "simples" ? (
+        <div className="nx-dashboard-executivo" ref={painelExecutivoRef}>
+        <div className="nx-dashboard-top" style={styles.dashboardTopo}>
+          <div>
+            <h1 style={styles.dashboardTitulo}>Dashboard Financeiro</h1>
+
+
+          </div>
+
+          <div
+            className="nx-dashboard-toolbar"
+            style={{
+              display: "flex",
+              gap: 10,
+              flexWrap: "wrap",
+            }}
+          >
+            <button
+    style={{
+      ...styles.botaoDashboard,
+      background:
+        modoDashboard === "simples"
+          ? "linear-gradient(135deg,#2563eb 0%,#7c3aed 100%)"
+          : "#334155",
+    }}
+    aria-pressed={modoDashboard === "simples"}
+    onClick={() => setModoDashboard("simples")} 
+  >
+    Simples
+  </button>
+
+  <button
+    style={{
+      ...styles.botaoDashboard,
+      background:
+        modoDashboard === "detalhado"
+          ? "linear-gradient(135deg,#2563eb 0%,#7c3aed 100%)"
+          : "#334155",
+    }}
+    aria-pressed={modoDashboard === "detalhado"}
+    onClick={() => setModoDashboard("detalhado")} 
+  >
+    Detalhado
+  </button>
+
+  <button
+    style={{
+      ...styles.botaoDashboard,
+      background:
+        modoDashboard === "fechamento"
+          ? "linear-gradient(135deg,#16a34a 0%,#15803d 100%)"
+          : "#334155",
+    }}
+    aria-pressed={modoDashboard === "fechamento"}
+    onClick={() => setModoDashboard("fechamento")} 
+  >
+    Fechamento
+  </button>
+
+            <button type="button" style={{...styles.botaoDashboard,background:"linear-gradient(135deg,#0891b2,#2563eb)"}} onClick={()=>{setMostrarConferenciaExcel(true);setTelaConferenciaExcel(true);}}>
+              Conferir Excel
+            </button>
+
+            <button style={styles.botaoDashboard} onClick={exportarPDF}>
+              Exportar PDF
+            </button>
+
+            <button
+              style={{
+                ...styles.botaoDashboard,
+                background: "linear-gradient(135deg,#16a34a 0%,#15803d 100%)",
+              }}
+              onClick={confirmarFechamentoMes}
+            >
+              Fechar Mês Financeiro
+            </button>
+
+            <button
+              style={{
+                ...styles.botaoDashboard,
+                background: "linear-gradient(135deg,#7c3aed 0%,#6d28d9 100%)",
+              }}
+              onClick={() => setAba("Histórico Financeiro")}
+            >
+              Análise Financeira
+            </button>
+          <details className="nx-periodo-compacto"><summary aria-label="Selecionar período" title="Selecionar período"><CalendarDays size={16}/> <span>Período</span></summary><div className="nx-periodo-panel">
+          <div style={styles.formGrid}>
+            <label style={styles.label}>
+              Começa em
+              <input
+                type="text"
+                placeholder="DD/MM/AAAA"
+                value={inicioDigitando}
+                onChange={(e) => {
+  setInicioDigitando(e.target.value);
+}}
+onBlur={() => {
+  const dataISO = brasilParaISO(inicioDigitando);
+
+  if (
+    /^\d{2}\/\d{2}\/\d{4}$/.test(inicioDigitando) &&
+    dataValida(dataISO) &&
+    dataISO !== inicioMes
+  ) {
+    salvarInicioPeriodo(dataISO);
+  } else {
+    setInicioDigitando(isoParaBrasil(inicioMes));
+  }
+}}
+onKeyDown={(e) => {
+  if (e.key === "Enter") {
+    e.currentTarget.blur();
+  }
+}}
+                style={styles.input}
+              />
+            </label>
+
+            <label style={styles.label}>
+              Fecha em
+              <input
+                type="text"
+                placeholder="DD/MM/AAAA"
+                value={fimDigitando}
+                onChange={(e) => {
+  setFimDigitando(e.target.value);
+}}
+onBlur={() => {
+  const dataISO = brasilParaISO(fimDigitando);
+
+  if (
+    /^\d{2}\/\d{2}\/\d{4}$/.test(fimDigitando) &&
+    dataValida(dataISO) &&
+    dataISO !== fimMes
+  ) {
+    salvarFimPeriodo(dataISO);
+  } else {
+    setFimDigitando(isoParaBrasil(fimMes));
+  }
+}}
+onKeyDown={(e) => {
+  if (e.key === "Enter") {
+    e.currentTarget.blur();
+  }
+}}
+                style={styles.input}
+              />
+            </label>
+          </div>
+        </div></details>
+          </div>
+        </div>
+
+
+
+        {modoFechamento ? (
+    <PainelFechamento />
+  ) : (
+    <div className="nx-kpis-principais" style={styles.kpisModernos}>
+      {kpis.map(([titulo, valor]) => (
+        <KpiComAjuda
+          key={titulo}
+          titulo={titulo}
+          valor={moeda.format(valor)}
+        />
+      ))}
+    </div>
+  )}
+
+        <section className="nx-meta-executiva">
+          <div className="nx-meta-info"><strong>Meta mensal · {moeda.format(metaMensal || 0)}</strong><span>Projeção: {moeda.format(projecaoMes)}</span></div>
+          <div className="nx-meta-progress"><strong>{percentualMeta.toFixed(1)}%</strong><span>Meta mensal</span><progress max={100} value={Math.max(0, Math.min(100, percentualMeta || 0))}/></div>
+        </section>
+        <div
+  className="dashboard-graficos-executivos"
+  style={{ width: "100%", minWidth: 0 }}
+>
+          <div style={{ minWidth: 0 }}>
+            <Card titulo="Vendas por dia">
+              <GraficoLinha
+                dados={vendasPorDia}
+                moeda={moeda}
+                linhas={[
+                  {
+                    dataKey: "valor",
+                    name: "Vendas",
+                    stroke: "#38bdf8",
+                  },
+                ]}
+              />
+            </Card>
+          </div>
+
+          <div style={{ minWidth: 0 }}>
+            <Card
+              titulo={`Quantidade de serviços por dia · Total: ${totalServicosGrafico}`}
+            >
+              <GraficoBarras
+                dados={servicosPorDia}
+                moeda={null}
+                xKey="data"
+                dataKey="quantidade"
+                nome="Serviços"
+              />
+            </Card>
+          </div>
+        </div>
+
+        </div>
+        ) : (<>
         <div className="nx-dashboard-top" style={styles.dashboardTopo}>
           <div>
             <h1 style={styles.dashboardTitulo}>Dashboard Financeiro</h1>
@@ -2904,10 +3139,7 @@ function CardRitmoMes({
             >
               Análise Financeira
             </button>
-          </div>
-        </div>
-
-        <Card titulo="Período analisado">
+          <details className="nx-periodo-compacto"><summary aria-label="Selecionar período" title="Selecionar período"><CalendarDays size={16}/> <span>Período</span></summary><div className="nx-periodo-panel">
           <div style={styles.formGrid}>
             <label style={styles.label}>
               Começa em
@@ -2971,7 +3203,11 @@ onKeyDown={(e) => {
               />
             </label>
           </div>
-        </Card>
+        </div></details>
+          </div>
+        </div>
+
+
 
         {modoFechamento ? (
     <PainelFechamento />
@@ -3655,6 +3891,7 @@ entrada.recebimentoCartaoConfirmado
             <KpiComAjuda titulo="Projeção mês" valor={moeda.format(projecaoMes)} />
           </div>
         </Card>
+        </>)}
       </>
     );
   }

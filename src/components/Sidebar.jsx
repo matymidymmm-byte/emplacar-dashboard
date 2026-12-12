@@ -1,6 +1,8 @@
+import {vincularGoogle} from '../services/auth.js';
 import { salvarSistema } from "../services/armazenamentoEntradas.js";
 import { useState } from "react";
 import {
+  PanelLeftOpen,
   LayoutDashboard,
   ArrowDownCircle,
   ArrowUpCircle,
@@ -31,6 +33,7 @@ import styles from "../styles/styles.js";
 import { db, auth } from "../services/firebase.js";
 
 export default function Sidebar({
+  seletorTema,
   empresaId,
   aba,
   setAba,
@@ -98,6 +101,7 @@ setMovimentacoesCaixaBanco,
   const [importandoBackup, setImportandoBackup] = useState(false);
 
   const [mostrarPerfil, setMostrarPerfil] = useState(false);
+  const [vinculandoGoogle,setVinculandoGoogle]=useState(false);
   const [senhaAtual, setSenhaAtual] = useState("");
   const [novaSenha, setNovaSenha] = useState("");
   const [confirmarNovaSenha, setConfirmarNovaSenha] = useState("");
@@ -373,6 +377,37 @@ setMovimentacoesCaixaBanco,
     setConfirmandoLimpeza(false);
   }
 
+  if (!mobile && menuRecolhido) {
+    return (
+      <aside className="nx-icon-rail" aria-label="Menu lateral compacto">
+        <button type="button" className="nx-rail-button nx-rail-expand"
+          title="Expandir menu" aria-label="Expandir menu" aria-expanded={false}
+          onClick={() => setMenuRecolhido(false)}>
+          <PanelLeftOpen size={22} aria-hidden="true" />
+        </button>
+        <div className="nx-sidebar-theme">{seletorTema}</div>
+        <nav className="nx-rail-nav" aria-label="Páginas do Nexora">
+          {menus.map((item) => {
+            const Icone = iconesMenu[item];
+            return (
+              <button key={item} type="button" className="nx-rail-button"
+                title={item} aria-label={item} aria-current={aba === item ? "page" : undefined}
+                onClick={() => {
+                  if (aba !== item) setAba(item);
+                  if (item.startsWith("Importar")) {
+                    setTextoImportacao("");
+                    setResultadoImportacao("");
+                  }
+                }}>
+                {Icone && <Icone size={21} strokeWidth={2} aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+    );
+  }
+
   return (
     <aside
       style={{
@@ -424,6 +459,7 @@ boxShadow: mobile ? "0 0 40px rgba(0,0,0,0.55)" : "none",
         </div>
       </div>
 
+      <div className="nx-sidebar-theme nx-sidebar-theme-expanded">{seletorTema}</div>
       {mostrarPerfil && (
         <div
           style={{
@@ -462,6 +498,7 @@ boxShadow: mobile ? "0 0 40px rgba(0,0,0,0.55)" : "none",
             }}
           />
 
+          {usuario?.providerData?.some(p=>p.providerId==='google.com') ? <p style={{fontSize:12,color:'#cbd5e1',margin:0}}>Google vinculado à sua conta.</p> : <><p style={{fontSize:12,color:'#cbd5e1',margin:0}}>Para entrar com Google, informe sua senha atual acima e vincule sua conta uma vez.</p><button type="button" style={styles.botaoCinza} disabled={vinculandoGoogle} onClick={async()=>{if(vinculandoGoogle)return;setVinculandoGoogle(true);try{await vincularGoogle(senhaAtual);setSenhaAtual('');alert('Google vinculado. Sua conta, UID e permissões foram preservados. Nas próximas vezes, use Entrar com Google.');}catch(e){const mensagens={'auth/credential-already-in-use':'Esse Google já pertence a outro cadastro. Nenhuma conta foi mesclada; solicite conferência.','auth/email-already-in-use':'Esse Google já possui outro cadastro. Nenhuma conta foi mesclada.','auth/popup-blocked':'Permita a janela pop-up do Google neste navegador.','auth/wrong-password':'Senha atual incorreta.','auth/invalid-credential':'Confira sua senha atual.'};if(e.code!=='auth/popup-closed-by-user')alert(mensagens[e.code]||e.message);}finally{setVinculandoGoogle(false);}}}>{vinculandoGoogle?'Vinculando…':'Vincular Google'}</button></>}
           <input
             type="password"
             placeholder="Nova senha"

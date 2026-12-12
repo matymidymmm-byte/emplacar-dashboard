@@ -1,3 +1,7 @@
+import {mensagemErroLogin} from './services/loginExistente.js';
+import {resolverAcessoExistente} from './services/googleExistente.js';
+import { createPortal } from "react-dom";
+import { Sun, Moon, MoonStar, Check } from "lucide-react";
 import { salvarBackup, lerBackup, limparBackupsAntigos } from "./services/armazenamentoBackups.js";
 import { salvarSistema, observarSistema } from "./services/armazenamentoEntradas.js";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -42,6 +46,8 @@ import HistoricoAlteracoes from "./pages/HistoricoAlteracoes.jsx";
 
 export default function App() {
   const [usuario, setUsuario] = useState(null);
+  const [erroAuth,setErroAuth]=useState("");
+  const [provedorLogin,setProvedorLogin]=useState("");
   const [carregandoAuth, setCarregandoAuth] = useState(true);
   const [acesso, setAcesso] = useState(null);
   const [carregandoAcesso, setCarregandoAcesso] = useState(true);
@@ -50,12 +56,19 @@ const [empresaSelecionadaSuperadmin, setEmpresaSelecionadaSuperadmin] =
   useState("");
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUsuario(user);
-      setCarregandoAuth(false);
+    let versao=0,ativo=true;
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      const atual=++versao;
+      setCarregandoAuth(true);setErroAuth("");setAcesso(null);setEmpresaSelecionadaSuperadmin("");
+      try{
+        const provedor=user?(await user.getIdTokenResult()).signInProvider:'';
+        if(!ativo||atual!==versao)return;
+        setProvedorLogin(provedor||'');setCarregandoAcesso(Boolean(user));setUsuario(user);
+      }catch(e){if(ativo&&atual===versao){setUsuario(null);setCarregandoAcesso(false);setErroAuth(mensagemErroLogin(e));}}
+      finally{if(ativo&&atual===versao)setCarregandoAuth(false);}
     });
 
-    return () => unsubscribe();
+    return () => {ativo=false;unsubscribe();};
   }, []);
 
   useEffect(() => {
@@ -71,6 +84,7 @@ const [empresaSelecionadaSuperadmin, setEmpresaSelecionadaSuperadmin] =
     const cancelarAcessoGlobal = onSnapshot(
       doc(db, "acessos", email),
       (snapshotGlobal) => {
+        if(cancelarAcessoEmpresa){cancelarAcessoEmpresa();cancelarAcessoEmpresa=null;}
         if (!snapshotGlobal.exists()) {
           setAcesso(null);
           setCarregandoAcesso(false);
@@ -81,7 +95,7 @@ const [empresaSelecionadaSuperadmin, setEmpresaSelecionadaSuperadmin] =
         const empresaIdUsuario = acessoGlobal?.empresaId;
 
         if (!empresaIdUsuario) {
-          setAcesso(acessoGlobal);
+          setAcesso(resolverAcessoExistente(acessoGlobal,null,usuario,provedorLogin));
           setCarregandoAcesso(false);
           return;
         }
@@ -97,11 +111,7 @@ const [empresaSelecionadaSuperadmin, setEmpresaSelecionadaSuperadmin] =
               ? snapshotEmpresa.data()
               : acessoGlobal;
 
-            const acessoFinal = {
-              ...acessoGlobal,
-              ...acessoEmpresa,
-              empresaId: empresaIdUsuario,
-            };
+            const acessoFinal = resolverAcessoExistente(acessoGlobal,snapshotEmpresa.exists()?acessoEmpresa:null,usuario,provedorLogin);
 
             setAcesso(acessoFinal);
 
@@ -110,9 +120,9 @@ const [empresaSelecionadaSuperadmin, setEmpresaSelecionadaSuperadmin] =
             }
 
             setCarregandoAcesso(false);
-          }
+          }, erro=>{setAcesso({status:'pendente',motivoAcesso:'Não foi possível consultar seu acesso: '+erro.message});setCarregandoAcesso(false);}
         );
-      }
+      }, erro=>{setAcesso({status:'pendente',motivoAcesso:'Não foi possível consultar seu acesso: '+erro.message});setCarregandoAcesso(false);}
     );
 
     return () => {
@@ -122,11 +132,11 @@ const [empresaSelecionadaSuperadmin, setEmpresaSelecionadaSuperadmin] =
         cancelarAcessoEmpresa();
       }
     };
-  }, [usuario]);
+  }, [usuario,provedorLogin]);
 useEffect(() => {
   async function carregarEmpresas() {
     if (
-      String(acesso?.nivel || "").toLowerCase() !== "superadmin"
+      String(acesso?.nivel || "").toLowerCase() !== "superadmin" || acesso?.status !== 'aprovado' || acesso?.bloqueado === true
     ) {
       return;
     }
@@ -171,7 +181,7 @@ useEffect(() => {
   }
 
   if (!usuario) {
-    return <Login />;
+    return <Login erroExterno={erroAuth} />;
   }
 
   if (carregandoAcesso) {
@@ -206,12 +216,10 @@ useEffect(() => {
           textAlign: "center",
         }}
       >
-        <h1>{acesso?.bloqueado ? "Conta bloqueada" : "Conta pendente"}</h1>
+        <h1>{acesso?.bloqueado ? "Conta bloqueada" : "Acesso ao Nexora"}</h1>
 
         <p>
-          {acesso?.bloqueado
-            ? "Seu acesso foi bloqueado pelo administrador."
-            : "Aguarde aprovação do administrador."}
+          {acesso?.motivoAcesso || (acesso?.bloqueado ? "Seu acesso foi bloqueado pelo administrador." : "Use uma conta já cadastrada e aprovada. Se precisar vincular Google, saia e entre com sua senha habitual.")}
         </p>
 
         <button
@@ -256,6 +264,7 @@ const acessoFinal = ehSuperadminGlobal
 
 return (
   <Sistema
+    key={acessoFinal.empresaId}
     usuario={usuario}
     acesso={acessoFinal}
     trocarEmpresaSuperadmin={() => setEmpresaSelecionadaSuperadmin("")}
@@ -319,7 +328,7 @@ function Sistema({ usuario, acesso, trocarEmpresaSuperadmin }) {
   const podeSalvarRef = useRef(false);
 
   const [nuvemCarregada, setNuvemCarregada] = useState(false);
-  const [tema, setTema] = useState(() => { try { return localStorage.getItem("nexora-tema") === "escuro" ? "escuro" : "claro"; } catch { return "claro"; } });
+  const [tema, setTema] = useState(() => { try { const salvo = localStorage.getItem("nexora-tema"); return ["claro", "escuro", "dark"].includes(salvo) ? salvo : "claro"; } catch { return "claro"; } });
   useEffect(() => { try { localStorage.setItem("nexora-tema", tema); } catch {} }, [tema]);
   const [menuMobile, setMenuMobile] = useState(false);
   const [menuRecolhido, setMenuRecolhido] = useState(false);
@@ -3027,6 +3036,7 @@ setEstoqueResumoGlobal,
 
       <Sidebar
         {...propsGlobais}
+        seletorTema={<SeletorTema tema={tema} setTema={setTema} />}
         mobile={mobile}
         menuRecolhido={!mobile && menuRecolhido}
         setMenuRecolhido={setMenuRecolhido}
@@ -3043,10 +3053,6 @@ setEstoqueResumoGlobal,
           paddingTop: mobile ? 76 : styles.main.padding,
         }}
       >
-        <div className="nx-topbar">
-        {!mobile && menuRecolhido && <button type="button" style={{...styles.botao,marginBottom:0}} aria-label="Expandir menu lateral" onClick={()=>setMenuRecolhido(false)}>☰ Menu</button>}
-        <div className="nexora-themebar"><button type="button" style={styles.botaoCinza} onClick={() => setTema(t => t === "claro" ? "escuro" : "claro")} aria-label="Alternar tema">{tema === "claro" ? "☾ Tema escuro" : "☀ Tema claro"}</button></div>
-        </div>
         <div className="nx-workspace">
         {aba === "Dashboard" && <Dashboard {...propsGlobais} />}
 
@@ -3144,4 +3150,24 @@ setEstoqueResumoGlobal,
       </main>
     </div>
   );
+}
+function SeletorTema({ tema, setTema }) {
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef(null);
+  const botao = useRef(null);
+  const painel = useRef(null);
+  const [pos, setPos] = useState({left: 0, top: 0});
+  const opcoes = [{id:"claro",nome:"Claro",Icone:Sun},{id:"escuro",nome:"Azul padrão",Icone:Moon},{id:"dark",nome:"Dark Premium",Icone:MoonStar}];
+  const atual = opcoes.find(o => o.id === tema) || opcoes[0];
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = e => { if (!ref.current?.contains(e.target) && !painel.current?.contains(e.target)) setAberto(false); };
+    const tecla = e => { if(e.key === "Escape") {setAberto(false); botao.current?.focus();} };
+    document.addEventListener("pointerdown", fora); document.addEventListener("keydown", tecla);
+    return () => {document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", tecla);};
+  }, [aberto]);
+  return <div className="nexora-themebar nx-theme-picker" ref={ref}>
+    <button ref={botao} type="button" className="nx-theme-trigger" aria-expanded={aberto} aria-controls="nx-theme-options" title={`Aparência: ${atual.nome}`} aria-label={`Aparência: ${atual.nome}`} onClick={()=>{const r=botao.current.getBoundingClientRect();setPos({left:Math.max(8,Math.min(r.right+8,window.innerWidth-248)),top:Math.max(8,Math.min(r.top,window.innerHeight-190))});setAberto(v=>!v);}}><atual.Icone size={17}/></button>
+    {aberto && createPortal(<div data-tema={tema} className="nx-theme-picker nx-theme-floating" style={{position:"fixed",left:pos.left,top:pos.top,zIndex:20000}} ref={painel}><div id="nx-theme-options" className="nx-theme-options" role="group" aria-label="Aparência"><span className="nx-theme-caption">Aparência</span>{opcoes.map(({id,nome,Icone})=><button key={id} type="button" aria-pressed={tema===id} onClick={()=>{setTema(id);setAberto(false);botao.current?.focus();}}><span className="nx-theme-radio"/><Icone size={17}/><span>{nome}</span>{tema===id&&<Check size={15} className="nx-theme-check"/>}</button>)}</div></div>, document.body)}
+  </div>;
 }

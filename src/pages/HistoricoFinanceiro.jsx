@@ -919,7 +919,7 @@ boxShadow: "0 12px 30px rgba(0,0,0,0.35)",
           </p>
         </div>
 
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <div className="nx-action-toolbar" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button style={styles.botaoDashboard} onClick={() => setAba("Dashboard")}>
             Voltar ao Dashboard
           </button>

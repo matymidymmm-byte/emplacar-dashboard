@@ -1,0 +1,154 @@
+/* Experimento local, restrito ao Dashboard. */
+.nx-dashboard-compacto {container-type:inline-size;min-width:0;--nx-chart-height:clamp(155px,29dvh,320px);}
+.nx-main:has(.nx-dashboard-compacto) .nx-topbar {margin-bottom:4px!important;}
+.nx-main:has(.nx-dashboard-compacto) {padding-top:8px!important;}
+.nx-dashboard-compacto .nx-dashboard-top {display:flex!important;align-items:center!important;justify-content:space-between!important;flex-wrap:wrap;gap:8px!important;margin:0 0 10px!important;padding:0!important;}
+.nx-dashboard-compacto .nx-dashboard-top h1 {font-size:clamp(17px,1.5vw,23px)!important;margin:0!important;}
+.nx-dashboard-compacto .nx-dashboard-toolbar {gap:5px!important;justify-content:flex-start!important;align-items:center;}
+.nx-dashboard-compacto .nx-dashboard-toolbar button {min-height:32px!important;padding:6px 9px!important;font-size:12px!important;}
+.nx-periodo-compacto {position:relative;font-size:12px;}
+.nx-periodo-compacto summary {display:flex;align-items:center;gap:6px;cursor:pointer;border:1px solid #64748b66;border-radius:8px;padding:7px;list-style:none;}
+.nx-periodo-compacto summary::-webkit-details-marker {display:none;}
+.nx-periodo-panel {position:absolute;right:0;top:calc(100% + 5px);width:min(340px,75vw);z-index:100;background:#172033;border:1px solid #64748b;border-radius:10px;padding:12px;box-shadow:0 8px 24px #0004;}
+[data-tema="dark"] .nx-periodo-panel {background:#292929;}
+[data-tema="claro"] .nx-periodo-panel {background:white;color:#172033;}
+.nx-dashboard-compacto .nx-kpis-principais {grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))!important;gap:8px!important;margin-bottom:8px!important;}
+.nx-dashboard-compacto .nx-kpis-principais .nx-kpi {padding:10px!important;min-height:0!important;}
+.nx-meta-resumo {display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 12px;border:1px solid #64748b44;border-radius:10px;margin:8px 0;font-size:13px;}
+.nx-meta-resumo progress {flex:1;min-width:90px;accent-color:#2563eb;height:10px;}
+.nx-dashboard-compacto .dashboard-graficos-executivos {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important;margin:8px 0!important;}
+.nx-dashboard-compacto .dashboard-graficos-executivos .recharts-responsive-container {min-width:0;}
+.nx-dashboard-compacto .dashboard-graficos-executivos div:has(> .recharts-responsive-container) {height:var(--nx-chart-height)!important;min-height:0!important;}
+@container (max-width:650px) {.nx-dashboard-compacto .dashboard-graficos-executivos {grid-template-columns:1fr;} .nx-periodo-panel {position:static;width:min(340px,75vw);}}
+@media(max-width:760px){.nx-main:has(.nx-dashboard-compacto){padding-top:76px!important;}}
+/* Somente modo Simples. */
+.nx-dashboard-executivo {container-type:inline-size; min-width:0; display:flex;flex-direction:column;gap:10px;min-height:calc(100dvh - 110px);}
+.nx-main:has(.nx-dashboard-executivo){padding-top:8px!important;}
+.nx-main:has(.nx-dashboard-executivo) .nx-topbar{margin-bottom:0!important;}
+.nx-dashboard-executivo .nx-dashboard-top{margin:0!important;padding:0!important;gap:8px!important;}
+.nx-dashboard-executivo .nx-dashboard-top h1{font-size:20px!important;margin:0!important;}
+.nx-dashboard-executivo .nx-dashboard-toolbar{gap:5px!important;align-items:center;}
+.nx-dashboard-executivo .nx-kpis-principais{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))!important;gap:8px!important;margin:0!important;}
+.nexora-shell .nx-dashboard-executivo .nx-kpis-principais .nx-kpi{padding:12px!important;min-height:80px!important;box-sizing:border-box;}
+.nexora-shell .nx-dashboard-executivo .nx-kpi-body{display:block!important;min-width:0;}
+.nexora-shell .nx-dashboard-executivo .nx-kpi-icon{display:none!important;}
+.nexora-shell .nx-dashboard-executivo .nx-kpi-label{white-space:normal!important;overflow:visible!important;padding-right:22px!important;font-size:12px!important;min-height:30px;margin:0!important;}
+.nexora-shell .nx-dashboard-executivo .nx-kpi-value{font-size:clamp(15px,1.25vw,22px)!important;white-space:normal!important;overflow-wrap:anywhere;}
+.nx-meta-executiva{border:1px solid #64748b44;border-radius:12px;padding:10px 14px;}
+.nx-meta-info{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;}
+.nx-meta-executiva .nx-meta-progress{margin:4px 0!important;}
+.nx-meta-executiva .nx-meta-progress strong{font-size:18px!important;}
+.nx-dashboard-executivo .dashboard-graficos-executivos{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px!important;margin:0!important;flex:1;}
+.nx-dashboard-executivo .dashboard-graficos-executivos div:has(> .recharts-responsive-container){height:clamp(160px,calc(100dvh - 420px),520px)!important;min-width:0;}
+@container(max-width:650px){.nx-dashboard-executivo .dashboard-graficos-executivos{grid-template-columns:1fr!important;}}
+
+/* V3: densidade adaptativa, exclusivamente no modo Simples. */
+.nx-main:has(.nx-dashboard-executivo){position:relative;padding-top:8px!important;}
+.nx-dashboard-executivo{gap:8px;min-height:0;}
+.nx-dashboard-executivo .nx-dashboard-top{display:block!important;}
+.nx-dashboard-executivo .nx-dashboard-top h1{display:none!important;}
+.nx-dashboard-executivo .nx-dashboard-toolbar{display:flex!important;justify-content:flex-start!important;gap:4px!important;margin:0!important;}
+.nexora-shell .nx-dashboard-executivo .nx-dashboard-toolbar button{font-size:11px!important;min-height:30px!important;padding:5px 8px!important;line-height:1.2!important;}
+.nx-dashboard-executivo .nx-periodo-compacto summary{padding:6px!important;font-size:11px;}
+.nx-dashboard-executivo .nx-kpis-principais{grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:6px!important;}
+.nexora-shell .nx-dashboard-executivo .nx-kpis-principais .nx-kpi{padding:9px 8px!important;min-height:62px!important;border-radius:10px!important;}
+.nexora-shell .nx-dashboard-executivo .nx-kpi-label{font-size:11px!important;line-height:1.2!important;min-height:26px!important;padding-right:15px!important;margin:0 0 3px!important;}
+.nexora-shell .nx-dashboard-executivo .nx-kpi-value{font-size:clamp(12px,1.25cqw,19px)!important;line-height:1.2!important;white-space:nowrap!important;letter-spacing:-.25px;}
+.nexora-shell .nx-dashboard-executivo .nx-kpi-help{width:15px!important;height:15px!important;top:7px!important;right:5px!important;font-size:10px!important;padding:0!important;}
+.nx-dashboard-executivo .nx-meta-executiva{padding:7px 10px!important;margin:0!important;}
+.nx-dashboard-executivo .nx-meta-info{font-size:11px!important;}
+.nx-dashboard-executivo .nx-meta-progress{display:grid!important;grid-template-columns:auto 1fr;gap:8px!important;align-items:center;margin:4px 0 0!important;}
+.nx-dashboard-executivo .nx-meta-progress span{display:none!important;}
+.nx-dashboard-executivo .nx-meta-progress strong{font-size:14px!important;}
+.nx-dashboard-executivo .nx-meta-progress progress{width:100%;height:8px!important;accent-color:#2563eb;}
+.nx-dashboard-executivo .dashboard-graficos-executivos{gap:8px!important;}
+.nx-dashboard-executivo .dashboard-graficos-executivos section{padding:10px!important;margin:0!important;min-width:0;}
+.nx-dashboard-executivo .dashboard-graficos-executivos h2{font-size:14px!important;margin:0 0 6px!important;}
+.nx-dashboard-executivo .dashboard-graficos-executivos div:has(> .recharts-responsive-container){height:clamp(170px,calc(100dvh - 300px),650px)!important;}
+@media(min-width:1150px){
+.nx-main:has(.nx-dashboard-executivo) .nx-topbar{position:absolute;top:8px;right:clamp(12px,2vw,32px);width:auto!important;z-index:20;margin:0!important;}
+.nx-dashboard-executivo .nx-dashboard-toolbar{padding-right:185px;}
+.nx-dashboard-executivo .nx-periodo-compacto summary span{display:none;}
+}
+@container(max-width:900px){.nx-dashboard-executivo .nx-kpis-principais{grid-template-columns:repeat(4,minmax(0,1fr))!important;}.nx-dashboard-executivo .dashboard-graficos-executivos div:has(> .recharts-responsive-container){height:clamp(170px,calc(100dvh - 390px),450px)!important;}}
+@container(max-width:550px){.nx-dashboard-executivo .nx-kpis-principais{grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
+@media(max-width:760px){.nx-main:has(.nx-dashboard-executivo){padding-top:76px!important;}}
+
+/* V4: dimensões proporcionais e altura medida no navegador. */
+.nexora-shell .nx-main:has(.nx-dashboard-executivo){padding-top:8px!important;}
+.nexora-shell .nx-main:has(.nx-dashboard-executivo) .nx-topbar{margin:0 0 6px!important;min-height:0!important;}
+.nexora-shell .nx-main:has(.nx-dashboard-executivo) .nx-theme-trigger{padding:5px 8px!important;min-height:28px!important;font-size:11px!important;gap:5px!important;border-radius:7px!important;line-height:1.2!important;}
+.nx-main:has(.nx-dashboard-executivo) .nx-theme-trigger svg{width:13px;height:13px;}
+.nexora-shell .nx-main:has(.nx-dashboard-executivo) .nx-dashboard-toolbar button{padding:5px 8px!important;min-height:28px!important;height:auto!important;font-size:11px!important;line-height:1.2!important;border-radius:7px!important;}
+.nexora-shell .nx-dashboard-executivo .nx-kpis-principais .nx-kpi{padding:8px!important;min-height:54px!important;}
+.nexora-shell .nx-dashboard-executivo .nx-kpi-label{min-height:0!important;margin-bottom:7px!important;font-size:11px!important;}
+.nexora-shell .nx-dashboard-executivo .nx-kpi-value{font-size:clamp(12px,1.15cqw,17px)!important;}
+.nexora-shell .nx-dashboard-executivo .nx-meta-executiva{padding:6px 9px!important;}
+.nexora-shell .nx-dashboard-executivo .nx-meta-progress{display:flex!important;align-items:center!important;gap:8px!important;}
+.nexora-shell .nx-dashboard-executivo .nx-meta-progress progress{flex:1;min-width:0;}
+.nexora-shell .nx-dashboard-executivo .dashboard-graficos-executivos{flex:none!important;align-items:stretch;}
+.nexora-shell .nx-dashboard-executivo .dashboard-graficos-executivos section{box-sizing:border-box;display:flex;flex-direction:column;height:var(--nx-graph-box,260px)!important;min-height:180px!important;padding:10px!important;}
+.nexora-shell .nx-dashboard-executivo .dashboard-graficos-executivos div:has(> .recharts-responsive-container){flex:1 1 0!important;height:0!important;min-height:100px!important;max-height:none!important;}
+@media(min-width:1150px){
+.nexora-shell .nx-main:has(.nx-dashboard-executivo) .nx-topbar{position:absolute!important;top:8px!important;right:clamp(12px,2vw,32px)!important;width:auto!important;max-width:none!important;margin:0!important;}
+.nexora-shell .nx-dashboard-executivo .nx-dashboard-toolbar{padding-right:155px!important;min-height:30px;}
+}
+@media(max-width:760px){.nexora-shell .nx-main:has(.nx-dashboard-executivo){padding-top:76px!important;}}
+@container(max-width:650px){.nexora-shell .nx-dashboard-executivo .dashboard-graficos-executivos section{height:240px!important;}}
+
+/* V5 — acabamento compartilhado pelos três modos do Dashboard. */
+.nexora-shell[data-tema="dark"] {background:#171717!important;}
+.nexora-shell[data-tema="dark"] .nx-main {background:#171717!important;}
+.nexora-shell .nx-theme-picker .nx-theme-trigger {font-size:0!important;gap:0!important;width:32px!important;height:32px!important;min-height:32px!important;padding:0!important;justify-content:center;border-radius:8px!important;}
+.nexora-shell .nx-theme-picker .nx-theme-trigger svg:first-child {width:17px!important;height:17px!important;}
+.nexora-shell .nx-theme-picker .nx-theme-trigger svg:last-child {display:none;}
+.nexora-shell .nx-main:has(.nx-dashboard-top) {position:relative;padding-top:10px!important;}
+.nexora-shell .nx-dashboard-top {display:block!important;margin:0 0 8px!important;padding:0!important;}
+.nexora-shell .nx-dashboard-top > div:first-child {display:none!important;}
+.nexora-shell[data-tema] .nx-dashboard-top .nx-dashboard-toolbar {display:flex!important;justify-content:stretch!important;gap:6px!important;margin:0!important;padding:0!important;align-items:center!important;}
+.nexora-shell[data-tema] .nx-dashboard-top .nx-dashboard-toolbar > button {flex:1 1 auto;min-height:32px!important;height:32px!important;padding:0 8px!important;font-size:11px!important;}
+.nexora-shell .nx-dashboard-top .nx-periodo-compacto {flex:0 0 auto;}
+.nexora-shell .nx-dashboard-top .nx-periodo-compacto summary {box-sizing:border-box;height:32px;min-width:32px;padding:0 8px!important;justify-content:center;font-size:11px;}
+.nexora-shell .nx-dashboard-top .nx-periodo-compacto summary span {display:none!important;}
+.nexora-shell .nx-dashboard-top .nx-periodo-panel {z-index:120;}
+.nexora-shell .nx-main:has(.nx-dashboard-top) .nx-topbar {margin-bottom:6px!important;min-height:0!important;}
+@media(min-width:1150px){
+ .nexora-shell .nx-main:has(.nx-dashboard-top) .nx-topbar {position:absolute!important;top:10px!important;right:clamp(12px,2vw,32px)!important;width:auto!important;max-width:none!important;margin:0!important;z-index:40;}
+ .nexora-shell[data-tema] .nx-dashboard-top .nx-dashboard-toolbar {padding-right:40px!important;}
+}
+@media(max-width:1149px){.nexora-shell .nx-main:has(.nx-dashboard-top) .nx-topbar {position:relative!important;inset:auto!important;}}
+@media(max-width:760px){.nexora-shell .nx-main:has(.nx-dashboard-top){padding-top:76px!important;}}
+.nexora-shell .nx-dashboard-executivo .nx-meta-executiva {background:var(--nx-tool-bg,#292929);border-radius:10px;padding:8px 10px!important;}
+.nexora-shell[data-tema="dark"] .nx-dashboard-executivo .nx-meta-executiva {background:#242424!important;border-color:#383838!important;}
+.nexora-shell .nx-meta-progress progress {appearance:none;-webkit-appearance:none;border:0;border-radius:999px;overflow:hidden;background:#414141;height:8px!important;}
+.nexora-shell .nx-meta-progress progress::-webkit-progress-bar {background:#414141;border-radius:999px;}
+.nexora-shell .nx-meta-progress progress::-webkit-progress-value {background:#2563eb;border-radius:999px;}
+.nexora-shell .nx-meta-progress progress::-moz-progress-bar {background:#2563eb;border-radius:999px;}
+.nexora-shell[data-tema="claro"] .nx-meta-progress progress,.nexora-shell[data-tema="claro"] .nx-meta-progress progress::-webkit-progress-bar {background:#dbe3ee;}
+.nexora-shell .nx-dashboard-executivo .nx-meta-progress strong {color:#60a5fa;}
+.nexora-shell[data-tema="claro"] .nx-dashboard-executivo .nx-meta-progress strong {color:#1d4ed8;}
+
+/* V6 — barra lateral estreita, sem alterar o menu expandido. */
+.nexora-shell .nx-icon-rail {box-sizing:border-box!important;width:44px!important;min-width:44px!important;max-width:44px!important;flex:0 0 44px!important;padding:8px 3px!important;gap:6px!important;}
+.nexora-shell .nx-icon-rail .nx-rail-button {width:34px!important;height:34px!important;min-width:0!important;flex:0 0 34px!important;border-radius:7px!important;}
+.nexora-shell .nx-icon-rail .nx-rail-button svg {width:19px!important;height:19px!important;}
+.nexora-shell .nx-rail-nav {gap:4px!important;scrollbar-width:none!important;}
+.nexora-shell .nx-rail-nav::-webkit-scrollbar {display:none;}
+.nexora-shell .nx-main[data-menu-recolhido="true"] {padding-inline:clamp(10px,1.2vw,20px)!important;scrollbar-gutter:auto!important;}
+.nexora-shell[data-tema="dark"] {--nx-0:#171717;--nx-3:#171717;}
+.nexora-shell .nx-theme-trigger:focus-visible {outline:2px solid #60a5fa;outline-offset:2px;}
+
+/* V7: seletor na lateral, sem faixa superior. */
+.nexora-shell[data-tema] .nx-dashboard-top .nx-dashboard-toolbar {padding-right:0!important;}
+.nexora-shell .nx-main:has(.nx-dashboard-top) {padding-top:10px!important;}
+@media(max-width:760px){.nexora-shell .nx-main:has(.nx-dashboard-top){padding-top:76px!important;}}
+.nexora-shell .nx-sidebar-theme {display:flex;justify-content:center;align-items:center;flex:none;}
+.nexora-shell .nx-sidebar-theme-expanded {justify-content:flex-end;margin:0 0 8px;}
+.nexora-shell .nx-sidebar-theme .nx-theme-trigger {display:grid!important;place-items:center;width:34px!important;height:34px!important;min-height:34px!important;padding:0!important;background:transparent!important;border:1px solid transparent!important;color:var(--picker-fg)!important;}
+.nexora-shell .nx-sidebar-theme .nx-theme-trigger:hover {background:var(--picker-hover)!important;}
+.nx-theme-floating .nx-theme-options {position:relative;top:0;right:auto;box-sizing:border-box;width:232px;}
+
+/* V8: o seletor lateral tem um único SVG, que não deve ser ocultado. */
+.nexora-shell .nx-sidebar-theme .nx-theme-trigger > svg {display:block!important;visibility:visible!important;opacity:1!important;width:18px!important;height:18px!important;flex:none!important;stroke:currentColor!important;}
+.nexora-shell[data-tema="dark"] .nx-sidebar-theme .nx-theme-trigger,.nexora-shell[data-tema="escuro"] .nx-sidebar-theme .nx-theme-trigger {color:#cbd5e1!important;}
+.nexora-shell[data-tema="claro"] .nx-sidebar-theme .nx-theme-trigger {color:#334155!important;}
