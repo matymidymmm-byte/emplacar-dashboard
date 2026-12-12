@@ -108,7 +108,7 @@ salvarFimPeriodo,
         frame = requestAnimationFrame(() => {
           const main = painel.closest(".nx-main");
           const limite = Math.min(window.innerHeight, main?.getBoundingClientRect().bottom ?? window.innerHeight);
-          const altura = Math.max(180, Math.floor(limite - graficos.getBoundingClientRect().top - 12));
+          const altura = Math.min(260, Math.max(180, Math.floor(limite - graficos.getBoundingClientRect().top - 12)));
           painel.style.setProperty("--nx-graph-box", `${altura}px`);
         });
       };
@@ -3024,6 +3024,7 @@ onKeyDown={(e) => {
             <Card titulo="Vendas por dia">
               <GraficoLinha
                 dados={vendasPorDia}
+                compacto
                 moeda={moeda}
                 linhas={[
                   {
@@ -3042,6 +3043,7 @@ onKeyDown={(e) => {
             >
               <GraficoBarras
                 dados={servicosPorDia}
+                compacto
                 moeda={null}
                 xKey="data"
                 dataKey="quantidade"

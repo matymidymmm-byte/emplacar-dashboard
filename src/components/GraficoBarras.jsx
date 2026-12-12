@@ -14,6 +14,7 @@ import styles from "../styles/styles.js";
 
 export default function GraficoBarras({
   dados,
+  compacto = false,
   moeda,
   horizontal = false,
   dataKey = "valor",
@@ -67,7 +68,7 @@ export default function GraficoBarras({
             top: 20,
             right: horizontal ? 45 : 20,
             left: horizontal ? 30 : 10,
-            bottom: 10,
+            bottom: compacto ? 2 : 10,
           }}
         >
           <CartesianGrid
@@ -127,12 +128,12 @@ export default function GraficoBarras({
             formatter={(value) => (moeda ? moeda.format(value) : value)}
           />
 
-          <Legend
+          {!compacto && <Legend
             wrapperStyle={{
               color: "#cbd5e1",
               fontSize: 12,
             }}
-          />
+          />}
 
           <Bar
             dataKey={dataKey}

@@ -13,6 +13,7 @@ import styles from "../styles/styles.js";
 
 export default function GraficoLinha({
   dados,
+  compacto = false,
   moeda,
   linhas,
   vazio = "Nenhum dado no período.",
@@ -80,7 +81,7 @@ export default function GraficoLinha({
             top: 10,
             right: 20,
             left: 10,
-            bottom: 10,
+            bottom: compacto ? 2 : 10,
           }}
         >
           <CartesianGrid
@@ -118,12 +119,12 @@ export default function GraficoLinha({
             }
           />
 
-          <Legend
+          {!compacto && <Legend
             wrapperStyle={{
               color: "#cbd5e1",
               fontSize: 12,
             }}
-          />
+          />}
 
           {linhasGrafico.map((linha) => (
             <Line
