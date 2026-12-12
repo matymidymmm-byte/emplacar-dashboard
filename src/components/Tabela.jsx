@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import styles from "../styles/styles.js";
 
-export default function Tabela({ colunas, dados, aoFiltrar }) {
+export default function Tabela({ colunas, dados, aoFiltrar, alinhamentos = [] }) {
   const [filtros, setFiltros] = useState({});
 
   function ehComponenteReact(celula) {
@@ -83,8 +83,8 @@ export default function Tabela({ colunas, dados, aoFiltrar }) {
         >
           <thead>
             <tr>
-              {colunas.map((coluna) => (
-                <th key={coluna} style={styles.th}>
+              {colunas.map((coluna, index) => (
+                <th key={coluna} style={{ ...styles.th, ...(alinhamentos[index] ? { textAlign: alinhamentos[index] } : {}) }}>
                   {coluna}
                 </th>
               ))}
@@ -94,7 +94,7 @@ export default function Tabela({ colunas, dados, aoFiltrar }) {
               {colunas.map((coluna, index) => (
                 <th key={`${coluna}-${index}`} style={styles.thFiltro}>
                   <input
-                    style={styles.filtroInput}
+                    style={{ ...styles.filtroInput, ...(alinhamentos[index] ? { textAlign: alinhamentos[index] } : {}) }}
                     placeholder="Filtrar"
                     value={filtros[index] || ""}
                     onChange={(e) =>
@@ -139,6 +139,7 @@ return String(titulo).toLowerCase().includes("observação");
                         key={i}
                         style={{
                           ...styles.td,
+                          ...(alinhamentos[i] ? { textAlign: alinhamentos[i] } : {}),
                           maxWidth: i === linha.length - 1 ? 260 : 220,
                           overflow: "hidden",
                           textOverflow: "ellipsis",

@@ -581,11 +581,12 @@
         <Card titulo="Clientes com pendência">
           <Tabela
             colunas={["Cliente", "Placas em aberto", "Total", "Ações"]}
+            alinhamentos={["left", "center", "right", "center"]}
             dados={pendenciasClientes.map((pendencia) => [
               pendencia.cliente,
               pendencia.quantidade,
               moeda.format(pendencia.total),
-              <div style={styles.acoes}>
+              <div style={{ ...styles.acoes, justifyContent: "center", alignItems: "center", flexWrap: "nowrap", width: "100%", minHeight: 36 }}>
                 <button
                   style={styles.editar}
                   onClick={() => {
