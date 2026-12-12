@@ -276,3 +276,37 @@ body {
 .nexora-shell[data-tema="dark"] :is(div,section,aside,main,article,td,th,input,select,textarea,pre):is([style*="background: #475569;"],[style*="background: rgb(71, 85, 105);"],[style*="background-color: #475569;"],[style*="background-color: rgb(71, 85, 105);"]){background-color:#454545!important;}
 .nexora-shell[data-tema="dark"] .recharts-cartesian-axis text{fill:#b3b3b3!important;}
 .nexora-shell[data-tema="dark"] .recharts-cartesian-grid line{stroke:#414141!important;}
+
+/* Menu aberto no desktop: 30% mais estreito, com rótulos completos. */
+.nexora-shell .nx-sidebar-desktop {
+  width:clamp(147px,12.6vw,168px)!important;
+  min-width:147px!important;
+  padding:14px 10px!important;
+  gap:8px!important;
+}
+.nexora-shell .nx-sidebar-desktop .nx-sidebar-brand {
+  gap:8px!important;
+  margin-bottom:12px!important;
+  min-width:0;
+}
+.nexora-shell .nx-sidebar-desktop .nx-sidebar-brand img {
+  width:40px!important;height:40px!important;flex-shrink:0;border-radius:10px!important;
+}
+.nexora-shell .nx-sidebar-desktop .nx-sidebar-brand > div {min-width:0;}
+.nexora-shell .nx-sidebar-desktop .nx-sidebar-brand h2 {
+  font-size:17px!important;line-height:1.2;overflow-wrap:anywhere;
+}
+.nexora-shell .nx-sidebar-desktop .nx-sidebar-brand p {font-size:10px!important;}
+.nexora-shell .nx-sidebar-desktop .nx-sidebar-links {gap:5px!important;}
+.nexora-shell .nx-sidebar-desktop .nx-sidebar-links > button {
+  padding:10px 8px!important;font-size:12px!important;line-height:1.35;
+  min-height:40px;border-radius:10px!important;
+}
+.nexora-shell .nx-sidebar-desktop .nx-sidebar-links > button > span {gap:8px!important;min-width:0;}
+.nexora-shell .nx-sidebar-desktop .nx-sidebar-links svg {width:18px;height:18px;flex-shrink:0;}
+.nexora-shell .nx-sidebar-desktop .nx-sidebar-links > button > span > span {
+  min-width:0;white-space:normal;overflow-wrap:anywhere;
+}
+.nexora-shell .nx-sidebar-desktop :is(button,input,pre) {max-width:100%;min-width:0;box-sizing:border-box;}
+.nexora-shell .nx-sidebar-desktop button {white-space:normal;overflow-wrap:anywhere;}
+.nexora-shell .nx-sidebar-desktop > div {min-width:0;overflow-wrap:anywhere;}

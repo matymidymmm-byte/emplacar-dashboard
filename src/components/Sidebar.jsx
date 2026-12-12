@@ -410,6 +410,7 @@ setMovimentacoesCaixaBanco,
 
   return (
     <aside
+      className={mobile ? "nx-sidebar-expanded" : "nx-sidebar-expanded nx-sidebar-desktop"}
       style={{
         ...styles.sidebar,
         display: menuRecolhido ? "none" : styles.sidebar.display,
@@ -428,6 +429,7 @@ boxShadow: mobile ? "0 0 40px rgba(0,0,0,0.55)" : "none",
     >
       {!mobile && <button type="button" style={{...styles.botao,alignSelf:"flex-end",padding:"6px 10px"}} aria-label="Recolher menu lateral" title="Recolher menu lateral" onClick={()=>setMenuRecolhido(true)}>☰ ‹</button>}
       <div
+        className="nx-sidebar-brand"
         style={{
           ...styles.logoBox,
           cursor: "pointer",
@@ -539,7 +541,7 @@ boxShadow: mobile ? "0 0 40px rgba(0,0,0,0.55)" : "none",
         </div>
       )}
 
-      <div style={styles.menuLista}>
+      <div className="nx-sidebar-links" style={styles.menuLista}>
         {menus.map((item) => {
           const Icone = iconesMenu[item];
 
