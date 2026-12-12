@@ -310,3 +310,5 @@ body {
 .nexora-shell .nx-sidebar-desktop :is(button,input,pre) {max-width:100%;min-width:0;box-sizing:border-box;}
 .nexora-shell .nx-sidebar-desktop button {white-space:normal;overflow-wrap:anywhere;}
 .nexora-shell .nx-sidebar-desktop > div {min-width:0;overflow-wrap:anywhere;}
+
+.nexora-shell .nx-sidebar-desktop .nx-sidebar-links > button > span > span {overflow-wrap:normal!important;word-break:normal!important;hyphens:auto;}

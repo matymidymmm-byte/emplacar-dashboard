@@ -108,7 +108,10 @@ salvarFimPeriodo,
         frame = requestAnimationFrame(() => {
           const main = painel.closest(".nx-main");
           const limite = Math.min(window.innerHeight, main?.getBoundingClientRect().bottom ?? window.innerHeight);
-          const altura = Math.min(260, Math.max(180, Math.floor(limite - graficos.getBoundingClientRect().top - 12)));
+          const graficosEmpilhados = painel.clientWidth < 860;
+          const altura = graficosEmpilhados
+            ? Math.max(280, Math.min(420, window.innerHeight * 0.45))
+            : Math.max(300, Math.min(720, Math.floor(limite - graficos.getBoundingClientRect().top - 20)));
           painel.style.setProperty("--nx-graph-box", `${altura}px`);
         });
       };
