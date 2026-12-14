@@ -1,9 +1,47 @@
-  import { useMemo, useState } from "react";
+  import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+  import { createPortal } from "react-dom";
   import jsPDF from "jspdf";
 
   import Card from "../components/Card.jsx";
   import Tabela from "../components/Tabela.jsx";
   import styles from "../styles/styles.js";
+
+  function MenuAcoesPendencia({pendencia, abrirWhatsAppCobranca, copiarCobranca, gerarPdfPendencia}) {
+    const [posicao,setPosicao]=useState(null);
+    const botaoRef=useRef(null), menuRef=useRef(null);
+    function fechar(devolverFoco=false){setPosicao(null);if(devolverFoco)botaoRef.current?.focus();}
+    useEffect(()=>{
+      if(!posicao)return;
+      const fora=e=>{if(!menuRef.current?.contains(e.target)&&!botaoRef.current?.contains(e.target))fechar();};
+      const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fechar(true);}if(e.key==='Tab')fechar();};
+      const mover=e=>{if(!menuRef.current?.contains(e.target))fechar();};
+      document.addEventListener('pointerdown',fora);
+      document.addEventListener('keydown',tecla);
+      window.addEventListener('resize',mover);
+      window.addEventListener('scroll',mover,true);
+      return ()=>{document.removeEventListener('pointerdown',fora);document.removeEventListener('keydown',tecla);window.removeEventListener('resize',mover);window.removeEventListener('scroll',mover,true);};
+    },[!!posicao]);
+    useLayoutEffect(()=>{
+      if(!posicao||!menuRef.current)return;
+      const r=botaoRef.current.getBoundingClientRect(),h=menuRef.current.getBoundingClientRect().height;
+      const top=r.bottom+6+h<=window.innerHeight-8?r.bottom+6:Math.max(8,r.top-h-6);
+      setPosicao(p=>p.top===top?p:{...p,top});
+      menuRef.current.querySelector('button')?.focus();
+    },[!!posicao]);
+    const itemStyle={width:'100%',margin:0,textAlign:'left',whiteSpace:'nowrap',display:'block',boxSizing:'border-box',padding:'10px 12px',borderRadius:7,fontSize:13};
+    return <>
+      <button ref={botaoRef} type="button" aria-label={`Mais ações de ${pendencia.cliente}`} aria-expanded={!!posicao} onClick={()=>{
+        if(posicao){fechar();return;}
+        const r=botaoRef.current.getBoundingClientRect(),width=Math.min(210,window.innerWidth-16);
+        setPosicao({top:r.bottom+6,left:Math.max(8,Math.min(r.right-width,window.innerWidth-width-8)),width});
+      }} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',flex:'0 0 38px',width:38,minWidth:38,height:32,padding:0,margin:0,border:'1px solid #94a3b8',borderRadius:8,background:'transparent',color:'inherit',cursor:'pointer',fontSize:21}}>⋯</button>
+      {posicao&&createPortal(<div ref={menuRef} role="group" aria-label={`Ações de ${pendencia.cliente}`} style={{position:'fixed',top:posicao.top,left:posicao.left,width:posicao.width,zIndex:10000,display:'flex',flexDirection:'column',gap:6,padding:8,boxSizing:'border-box',border:'1px solid #64748b',borderRadius:10,background:'var(--card-bg, #202938)',boxShadow:'0 12px 32px rgba(0,0,0,.35)',maxHeight:'calc(100vh - 16px)',overflowY:'auto'}}>
+        <button type="button" style={{...styles.copiar,...itemStyle}} onClick={()=>{fechar(true);abrirWhatsAppCobranca(pendencia);}}>WhatsApp cobrança</button>
+        <button type="button" style={{...styles.botaoPequeno,...itemStyle}} onClick={()=>{fechar(true);copiarCobranca(pendencia);}}>Copiar cobrança</button>
+        <button type="button" style={{...styles.detalhes,...itemStyle}} onClick={()=>{fechar(true);gerarPdfPendencia(pendencia);}}>Gerar PDF</button>
+      </div>,document.body)}
+    </>;
+  }
 
   export default function Pendencias({
     entradas,
@@ -588,7 +626,7 @@
               moeda.format(pendencia.total),
               <div style={{ ...styles.acoes, justifyContent: "center", alignItems: "center", flexWrap: "nowrap", width: "100%", minHeight: 36 }}>
                 <button
-                  style={styles.editar}
+                  style={{...styles.editar,whiteSpace:"nowrap",flex:"0 0 auto",width:"auto",margin:0}}
                   onClick={() => {
                     setClientePendenciaSelecionado(pendencia.cliente);
                     setSelecionados([]);
@@ -597,28 +635,7 @@
                   Ver relação
                 </button>
 
-                <details className="nx-row-actions"><summary aria-label="Mais ações">⋯</summary><div className="nx-row-actions-list">
-                <button
-                  style={styles.copiar}
-                  onClick={() => abrirWhatsAppCobranca(pendencia)}
-                >
-                  WhatsApp cobrança
-                </button>
-
-                <button
-                  style={styles.botaoPequeno}
-                  onClick={() => copiarCobranca(pendencia)}
-                >
-                  Copiar cobrança
-                </button>
-
-                <button
-                  style={styles.detalhes}
-                  onClick={() => gerarPdfPendencia(pendencia)}
-                >
-                  Gerar PDF
-                </button>
-                </div></details>
+                <MenuAcoesPendencia {...{pendencia,abrirWhatsAppCobranca,copiarCobranca,gerarPdfPendencia}} />
               </div>,
             ])}
           />
