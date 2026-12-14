@@ -746,18 +746,21 @@ function compararResumoDia(excel, sistema) {
 
 const [selecionadosSync, setSelecionadosSync] = useState([]);
 const chaveSync = item => String(item.excel?.linhaExcel ?? "") + ":" + String(item.sistema?.id ?? "");
-function motivoBloqueioSync(d, r) {
+function motivoBloqueioSync(d, r, revisado = false) {
   const tipo=tipoConferenciaExcel, origem=tipo === "entradas" ? entradas : saidas;
   const norm=v=>normalizarTexto(v).trim();
   const e=d.excel,n=d.sistema;
   if(!e || !n || n.id == null || !d.diferencas?.length) return "Registro sem correspondência segura";
   const atual=origem.find(x=>x.id===n.id);
   if(!atual || JSON.stringify(atual)!==JSON.stringify(n)) return "Registro alterado após conferência";
+  const vinculado=!!(atual.relacaoPagaId || atual.recebimentoCartaoConfirmado || atual.saidaTaxaCartaoId || atual.origemEntradaCartaoId || atual.contaId || contas.some(c=>c.saidaGeradaId && String(c.saidaGeradaId)===String(atual.id)));
+  const cadastrais=["cliente","tipo","produto","placa","cpf","processo","renavan","chassi","proprietario","categoriaPlaca","observacao","conta","tipoSaida","categoria"];
+  if(revisado && vinculado && d.diferencas.some(x=>!cadastrais.includes(x.chave))) return "Registro vinculado: alterações de valor, data ou pagamento exigem edição na origem financeira";
   const identidade=x=>tipo === "entradas" ? (e.processo && norm(e.processo)===norm(x.processo)) || (e.placa && norm(e.placa)===norm(x.placa)) : e.conta && norm(e.conta)===norm(x.conta) && e.data===x.data;
-  if(!identidade(atual) || origem.filter(identidade).length!==1 || r.detalhes.filter(x=>x.excel && identidade(x.excel)).length!==1) return "Identificação ambígua ou duplicada";
-  if(atual.relacaoPagaId || atual.recebimentoCartaoConfirmado || atual.saidaTaxaCartaoId || atual.origemEntradaCartaoId || atual.contaId || contas.some(c=>c.saidaGeradaId && String(c.saidaGeradaId)===String(atual.id))) return "Vínculo financeiro protegido";
+  if(!revisado && (!identidade(atual) || origem.filter(identidade).length!==1 || r.detalhes.filter(x=>x.excel && identidade(x.excel)).length!==1)) return "Identificação ambígua ou duplicada";
+  if(!revisado && vinculado) return "Vínculo financeiro protegido";
   const campos=d.diferencas.filter(x=>["data","placa","cpf","processo","renavan","chassi","valor"].includes(x.chave));
-  if(campos.length) return "Revisão manual: "+campos.map(x=>x.nome).join(", ");
+  if(!revisado && campos.length) return "Revisão manual: "+campos.map(x=>x.nome).join(", ");
   const pago=e.diaPago || (r.colunasPresentes.includes("diaPago") ? "" : atual.diaPago);
   if(pago && (!dataValida(pago) || pago < (e.data || atual.data))) return "Data de pagamento inválida ou anterior à venda";
   return "";
@@ -774,7 +777,7 @@ function sincronizarExcel(apenasSelecionados = false) {
   const mudancas = [];
   let ignorados = 0;
   for (const d of candidatos) {
-    if(motivoBloqueioSync(d,r)) { ignorados++; continue; }
+    if(motivoBloqueioSync(d,r,apenasSelecionados)) { ignorados++; continue; }
     const e=d.excel, atual=origem.find(x=>x.id===d.sistema.id);
     const novo = {...atual};
     let valido = true;
@@ -792,10 +795,12 @@ function sincronizarExcel(apenasSelecionados = false) {
     if (tipo === "entradas" && novo.status === "Pago" && (!novo.diaPago || !dataValida(novo.diaPago) || novo.formaPagamento === "Nota / Faturado")) valido=false;
     if (tipo === "entradas" && novo.status === "Pendente" && novo.diaPago) valido=false;
     if (!valido) { ignorados++; continue; }
+    if(mudancas.some(m=>String(m.antes.id)===String(atual.id))) return alert("Duas linhas selecionadas apontam para o mesmo registro do Nexora. Selecione apenas uma delas.");
     mudancas.push({antes:atual,depois:novo});
   }
   if (!mudancas.length) return alert(`Nenhum registro seguro para atualizar. ${ignorados} ignorado(s). Refaça a conferência se necessário.`);
-  if (!window.confirm(`Atualizar ${mudancas.length} registro(s) com os dados do Excel? ${ignorados} serão ignorados por segurança. Nenhum registro será criado ou excluído.`)) return;
+  const revisao=apenasSelecionados ? "Você confirmou a correspondência entre cada linha do Excel e o registro Nexora exibido.\n"+mudancas.map(m=>`${m.antes.id}: ${m.antes.conta || m.antes.placa || m.antes.cliente || "Registro"} → ${m.depois.conta || m.depois.placa || m.depois.cliente || "Registro"}`).join("\n")+"\n\n" : "";
+  if (!window.confirm(revisao+`Atualizar ${mudancas.length} registro(s) com os dados do Excel? ${ignorados} serão ignorados por segurança. Nenhum registro será criado ou excluído.`)) return;
   const mapa = new Map(mudancas.map(m=>[m.antes.id,m.depois]));
   const novos = origem.map(x=>mapa.get(x.id)||x);
   setter(old=>old.map(x=>mapa.get(x.id)||x));
@@ -2692,6 +2697,7 @@ function CardRitmoMes({
                 {pendencias.length === 0 && <div style={{padding:"22px 18px",borderRadius:12,border:"1px solid rgba(34,197,94,.3)",background:"rgba(34,197,94,.06)",color:"#bbf7d0",fontWeight:600}}>Nenhuma divergência encontrada nos registros comparados.</div>}
                 {pendencias.map((item,i)=>{
                   const motivo=motivoBloqueioSync(item,r);
+                  const bloqueioManual=motivoBloqueioSync(item,r,true);
                   const cor=item.situacao==="vermelho"?"#ef4444":"#eab308";
                   const registro=item.excel||item.sistema||{};
                   return <div key={i} style={{padding:"15px 17px",borderRadius:12,border:"1px solid rgba(148,163,184,.2)",borderLeft:`4px solid ${cor}`,background:"rgba(15,23,42,.72)"}}>
@@ -2706,8 +2712,8 @@ function CardRitmoMes({
                       editar("entrada", atual);
                       setAba("Entradas");
                     }}>Editar registro</button>}
-                    {motivo && <div style={{color:"#fbbf24",marginTop:8}}>Revisão manual: {motivo}</div>}
-                    {podeOperarSistema && !motivo && item.excel && item.sistema && <label style={{display:"block",marginTop:8}}><input type="checkbox" checked={selecionadosSync.includes(chaveSync(item))} onChange={e=>setSelecionadosSync(old=>e.target.checked?[...old,chaveSync(item)]:old.filter(k=>k!==chaveSync(item)))}/> Selecionar para sincronizar</label>}
+                    {motivo && <div style={{color:"#fbbf24",marginTop:8}}>{bloqueioManual ? bloqueioManual : `Requer sua seleção e conferência: ${motivo}`}</div>}
+                    {podeOperarSistema && !bloqueioManual && item.excel && item.sistema && <label style={{display:"block",marginTop:8}}><input type="checkbox" checked={selecionadosSync.includes(chaveSync(item))} onChange={e=>setSelecionadosSync(old=>e.target.checked?[...old,chaveSync(item)]:old.filter(k=>k!==chaveSync(item)))}/> {motivo ? "Conferi: esta linha do Excel corresponde ao registro Nexora exibido. Selecionar para sincronizar." : "Selecionar para sincronizar"}</label>}
                     {item.excel && <div style={{color:"#94a3b8",fontSize:12,marginTop:5}}>Linha {item.excel.linhaExcel} do Excel</div>}
                     {(() => {
                       const rotulos = {data:"Data",tipo:"Tipo",cliente:"Cliente",produto:"Serviço",placa:"Placa",renavan:"Renavan",processo:"Processo",proprietario:"Proprietário",cpf:"CPF",chassi:"Chassi",valor:"Valor",status:"Status",formaPagamento:"Pagamento",diaPago:"Pago dia",categoriaPlaca:"Categoria",observacao:"Observação",conta:"Conta",tipoSaida:"Tipo de saída",categoria:"Centro de custo"};
