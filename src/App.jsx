@@ -1,3 +1,4 @@
+import {contaLancada} from './components/recorrenciasUtils.js';
 import {mensagemErroLogin} from './services/loginExistente.js';
 import {resolverAcessoExistente} from './services/googleExistente.js';
 import { createPortal } from "react-dom";
@@ -2208,12 +2209,17 @@ function montarPrecosServicosCliente(cliente) {
           for (const r of item) { const nome=normalizar(r.nome); if(!nomes.has(nome)){regras.push(r);nomes.add(nome);} }
         }
         if (acao === "excluir") regras = regras.filter(r => r.id !== item.id);
+        if (acao === "marcar") {
+          regras = regras.map(r => r.id === item.id ? {...r,marcacoesManuais:{...r.marcacoesManuais,[item.mes]:!!item.marcado}} : r);
+        }
         if (acao === "lancar") {
           const r = regras.find(x => x.id === item.id);
           if (!r || r.ativa === false) throw Error("Cadastro indisponível");
-          const mes = new Intl.DateTimeFormat("sv-SE", {timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit"}).format(new Date());
+          if (!item.nome?.trim() || !(Number(item.valor)>0) || !/^\d{4}-\d{2}-\d{2}$/.test(item.vencimento || "")) throw Error("Informe nome, valor e vencimento");
+          const mes = item.vencimento.slice(0,7);
           const id = `rec-${r.id}-${mes}`;
-          if (!lista.some(c => c.id === id || (c.recorrenciaId === r.id && c.competencia === mes))) lista.unshift({id,recorrenciaId:r.id,competencia:mes,conta:r.nome,valor:0,vencimento:"",formaPagamento:"Pix",status:"Pendente",dataPagamento:"",saidaGeradaId:""});
+          if (contaLancada(r,lista,mes)) throw Error("Esta conta já foi lançada no mês");
+          if (!lista.some(c => c.id === id)) lista.unshift({id,recorrenciaId:r.id,competencia:mes,conta:item.nome.trim(),valor:Number(item.valor),vencimento:item.vencimento,formaPagamento:item.formaPagamento||"Pix",status:"Pendente",dataPagamento:"",saidaGeradaId:""});
         }
         if (JSON.stringify(regras)!==JSON.stringify(dados.recorrencias || []) || lista.length !== (dados.contas || []).length) tx.update(docSistema,{recorrencias:regras, contas:lista});
       });
