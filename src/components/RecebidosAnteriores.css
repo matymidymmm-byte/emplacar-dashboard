@@ -1,0 +1,6 @@
+.nx-recebidos-anteriores tbody tr{background:rgba(234,179,8,.12)}
+.nx-recebidos-anteriores tbody td{border-bottom:1px solid rgba(234,179,8,.3)}
+.nx-recebidos-anteriores tbody tr:hover{background:rgba(234,179,8,.23)}
+.nx-recebidos-anteriores[hidden]{display:none}
+
+.nx-conferencia-antigos{margin:14px 0;padding:12px;border:1px solid rgba(148,163,184,.35);border-radius:10px}.nx-antigos-comparacao{width:100%;border-collapse:collapse;font-size:13px}.nx-antigos-comparacao th,.nx-antigos-comparacao td{padding:8px;text-align:left;border:1px solid rgba(148,163,184,.35);overflow-wrap:anywhere;min-width:110px}.nx-conferencia-antigos [hidden]{display:none}

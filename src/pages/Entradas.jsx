@@ -4,6 +4,7 @@ import Card from "../components/Card.jsx";
 import Campo from "../components/Campo.jsx";
 import Select from "../components/Select.jsx";
 import TabelaEntradas from "../components/TabelaEntradas.jsx";
+import RecebidosAnteriores from "../components/RecebidosAnteriores.jsx";
 
 import styles from "../styles/styles.js";
 
@@ -266,6 +267,8 @@ export default function Entradas({
   inicioMes,
   fimMes,
   importacao,
+  ehVendaReal,
+  dataRecebimentoEntrada,
 }) {
   const [painel, setPainel] = useState("inicio");
   const formRef = useRef(null);
@@ -401,6 +404,7 @@ export default function Entradas({
       />
 
       </div>
+      <RecebidosAnteriores {...{entradas,inicioMes,fimMes,ehVendaReal,dataRecebimentoEntrada,moeda,editar}} />
       <Card titulo="Entradas cadastradas">
         <TabelaEntradas
           mostrarFerramentas={painel==="ferramentas"}
