@@ -1,10 +1,11 @@
+import {aplicarPagamentoRelacao, desfazerPagamentoRelacao, removerHistoricoRelacao} from './services/pagamentosRelacoes.js';
 import {contaLancada} from './components/recorrenciasUtils.js';
 import {mensagemErroLogin} from './services/loginExistente.js';
 import {resolverAcessoExistente} from './services/googleExistente.js';
 import { createPortal } from "react-dom";
 import { Sun, Moon, MoonStar, Check } from "lucide-react";
 import { salvarBackup, lerBackup, limparBackupsAntigos } from "./services/armazenamentoBackups.js";
-import { salvarSistema, observarSistema } from "./services/armazenamentoEntradas.js";
+import { salvarSistema, observarSistema, transformarSistema } from "./services/armazenamentoEntradas.js";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import MovimentacoesInternas from "./pages/MovimentacoesInternas.jsx";
 import PortalSuperadmin from "./pages/PortalSuperadmin.jsx";
@@ -325,6 +326,13 @@ function Sistema({ usuario, acesso, trocarEmpresaSuperadmin }) {
   const docBackup = (id) =>
     doc(db, "empresas", empresaId, "backupsAutomaticos", id);
 
+  const timerLiberacaoRef = useRef(null);
+  const dadosRecebidosRef = useRef({});
+  const gravacoesPendentesRef = useRef(new Map());
+  const gravacaoEmCursoRef = useRef(false);
+  const timerGravacaoRef = useRef(null);
+  const ativoGravacaoRef = useRef(true);
+  useEffect(()=>{ativoGravacaoRef.current=true;return ()=>{ativoGravacaoRef.current=false;clearTimeout(timerGravacaoRef.current);clearTimeout(timerLiberacaoRef.current);};},[]);
   const nuvemCarregadaRef = useRef(false);
   const podeSalvarRef = useRef(false);
 
@@ -455,10 +463,12 @@ function Sistema({ usuario, acesso, trocarEmpresaSuperadmin }) {
 
   useEffect(() => {
     const cancelar = observarSistema(docSistema, async (snapshot) => {
+      clearTimeout(timerLiberacaoRef.current);
       podeSalvarRef.current = false;
 
       if (snapshot.exists()) {
         const dados = snapshot.data();
+        dadosRecebidosRef.current = dados;
         const logoutObrigatorioEm = dados.logoutObrigatorioEm || "";
 
 const sessaoIniciadaEm =
@@ -484,7 +494,7 @@ if (
           await salvarSistema(docSistema, { historicoFechamentos: [] }, { merge: true });
         }
 
-        setEntradas(Array.isArray(dados.entradas) ? dados.entradas : []);
+        if(!gravacoesPendentesRef.current.has("entradas")) setEntradas(Array.isArray(dados.entradas) ? dados.entradas : []);
         setDiaInicioMesFinanceiro(Number(dados.diaInicioMesFinanceiro || 1));
         setMetaMensal(Number(dados.metaMensal || 0));
         setModoRibbonPadrao(dados.modoRibbonPadrao || "2X");
@@ -503,10 +513,10 @@ if (fimSalvo) {
 
 setFechamentoProvavel(dados.fechamentoProvavel || "");
 
-        setSaidas(Array.isArray(dados.saidas) ? dados.saidas : []);
-        setContas(Array.isArray(dados.contas) ? dados.contas : []);
+        if(!gravacoesPendentesRef.current.has("saidas")) setSaidas(Array.isArray(dados.saidas) ? dados.saidas : []);
+        if(!gravacoesPendentesRef.current.has("contas")) setContas(Array.isArray(dados.contas) ? dados.contas : []);
         setRecorrencias(Array.isArray(dados.recorrencias) ? dados.recorrencias : []);
-        setClientes(Array.isArray(dados.clientes) ? dados.clientes : []);
+        if(!gravacoesPendentesRef.current.has("clientes")) setClientes(Array.isArray(dados.clientes) ? dados.clientes : []);
 
         setMovimentacoesCaixaBanco(
   Array.isArray(dados.movimentacoesCaixaBanco)
@@ -562,7 +572,7 @@ setFechamentoProvavel(dados.fechamentoProvavel || "");
 
         setMinimosEstoqueConfigurados(dados.minimosEstoqueConfigurados || {});
 
-        setHistoricoRelacoes(
+        if(!gravacoesPendentesRef.current.has("historicoRelacoes")) setHistoricoRelacoes(
           Array.isArray(dados.historicoRelacoes) ? dados.historicoRelacoes : []
         );
 
@@ -633,8 +643,9 @@ setFechamentoProvavel(dados.fechamentoProvavel || "");
       nuvemCarregadaRef.current = true;
       setNuvemCarregada(true);
 
-      setTimeout(() => {
+      timerLiberacaoRef.current=setTimeout(() => {
         podeSalvarRef.current = true;
+        if(gravacoesPendentesRef.current.size)void escoarGravacoes();
       }, 700);
     });
 
@@ -774,16 +785,28 @@ setFechamentoProvavel(dados.fechamentoProvavel || "");
   };
 }, [usuario, empresaId]);
 
-  async function salvarNaNuvem(campo, valor) {
-    if (!nuvemCarregadaRef.current) return;
-    if (!podeSalvarRef.current) return;
-
-    await salvarSistema(docSistema,
-      {
-        [campo]: valor,
-      },
-      { merge: true }
-    );
+  async function escoarGravacoes() {
+    if(gravacaoEmCursoRef.current||!ativoGravacaoRef.current)return;
+    clearTimeout(timerGravacaoRef.current);
+    if(!nuvemCarregadaRef.current||!podeSalvarRef.current){
+      timerGravacaoRef.current=setTimeout(escoarGravacoes,150);return;
+    }
+    gravacaoEmCursoRef.current=true;
+    try {
+      while(gravacoesPendentesRef.current.size&&ativoGravacaoRef.current){
+        const [campo,pendente]=gravacoesPendentesRef.current.entries().next().value;
+        await salvarSistema(docSistema,{[campo]:pendente.valor},{merge:true});
+        if(gravacoesPendentesRef.current.get(campo)===pendente)gravacoesPendentesRef.current.delete(campo);
+      }
+    }catch(e){console.error(e);alert("Não foi possível confirmar a gravação na nuvem. Suas alterações continuam nesta tela; verifique a conexão antes de fechar ou recarregar.");}
+    finally{gravacaoEmCursoRef.current=false;}
+  }
+  function salvarNaNuvem(campo,valor) {
+    if(!nuvemCarregadaRef.current||!podeOperarSistema)return;
+    // Atualizações recebidas da nuvem não devem voltar como novas gravações.
+    if(JSON.stringify(dadosRecebidosRef.current[campo])===JSON.stringify(valor))return;
+    gravacoesPendentesRef.current.set(campo,{valor});
+    void escoarGravacoes();
   }
   async function salvarInicioPeriodo(valor) {
   setInicioMes(valor);
@@ -2021,108 +2044,36 @@ function montarPrecosServicosCliente(cliente) {
     cancelarEdicao();
   }
 
-  function salvarRelacaoPaga(pendencia, diaPago, formaPagamento = "Pix") {
-    if (!pendencia || !diaPago) return;
-
-    const idRelacao = Date.now();
-    const idsEntradas = pendencia.itens.map((item) => item.id);
-
-    const novaRelacao = {
-      id: idRelacao,
-      cliente: pendencia.cliente,
-      diaPago,
-      formaPagamento,
-      dataSalvamento: hoje,
-      quantidade: pendencia.quantidade,
-      total: pendencia.total,
-      itens: pendencia.itens.map((item) => ({
-        idEntrada: item.id,
-        data: item.data,
-        tipo: item.tipo,
-        cliente: item.cliente,
-        produto: item.produto,
-        placa: item.placa,
-        renavan: item.renavan,
-        processo: item.processo,
-        formaPagamentoAnterior: item.formaPagamento,
-        formaPagamento,
-        valor: item.valor,
-        statusAnterior: item.status,
-      })),
-    };
-
-    setHistoricoRelacoes((old) => [novaRelacao, ...old]);
-
-    setEntradas((old) =>
-      old.map((entrada) =>
-        idsEntradas.includes(entrada.id)
-          ? {
-              ...entrada,
-              status: "Pago",
-              formaPagamento,
-              diaPago,
-              relacaoPagaId: idRelacao,
-            }
-          : entrada
-      )
-    );
-
-    registrarAlteracao({
-      tipo: "Pagamento",
-      modulo: "Pendências",
-      descricao: `${usuario?.email || "Usuário"} marcou relação de ${
-        pendencia.cliente
-      } como paga via ${formaPagamento}`,
-      valorNovo: `${pendencia.quantidade} serviços - ${formaPagamento} - ${diaPago}`,
-      itemId: idRelacao,
-    });
-
-    setClientePendenciaSelecionado(null);
-  }
-
-  function desfazerUltimaRelacaoPaga(idRelacao) {
-    const relacao = historicoRelacoes.find(
-      (x) => String(x.id) === String(idRelacao)
-    );
-
-    if (!relacao) {
-      alert("Relação não encontrada.");
-      return;
+  const operacaoRelacaoRef = useRef(false);
+  const [operandoRelacao,setOperandoRelacao] = useState(false);
+  async function executarOperacaoRelacao(transformar, auditoria) {
+    if(operacaoRelacaoRef.current)return false;
+    if(!podeOperarSistema||!nuvemCarregada){alert("Aguarde o carregamento ou verifique sua permissão.");return false;}
+    if(gravacoesPendentesRef.current.size||gravacaoEmCursoRef.current){
+      void escoarGravacoes();alert("Há alterações sendo gravadas. Aguarde a sincronização antes de confirmar o pagamento.");return false;
     }
-
-    setEntradas((old) =>
-      old.map((entrada) => {
-        const itemOriginal = relacao.itens.find(
-          (x) => String(x.idEntrada) === String(entrada.id)
-        );
-
-        if (!itemOriginal) return entrada;
-
-        return {
-          ...entrada,
-          status: itemOriginal.statusAnterior || "Pago",
-          formaPagamento: itemOriginal.formaPagamentoAnterior || "Nota / Faturado",
-          diaPago: "",
-          relacaoPagaId: "",
-        };
-      })
-    );
-
-    setHistoricoRelacoes((old) =>
-      old.filter((x) => String(x.id) !== String(idRelacao))
-    );
-
-    registrarAlteracao({
-      tipo: "Desfazer pagamento",
-      modulo: "Pendências",
-      descricao: `${usuario?.email || "Usuário"} desfez pagamento da relação ${
-        relacao.cliente
-      }`,
-      valorNovo: relacao.cliente,
-      itemId: idRelacao,
-    });
-
-    alert("Pagamento desfeito com sucesso.");
+    operacaoRelacaoRef.current=true;setOperandoRelacao(true);
+    try {
+      await transformarSistema(docSistema,transformar);
+      registrarAlteracao(auditoria);
+      return true;
+    } catch(e){console.error(e);alert(e.message||"Não foi possível salvar. Verifique a conexão e tente novamente.");return false;}
+    finally {operacaoRelacaoRef.current=false;setOperandoRelacao(false);}
+  }
+  async function salvarRelacaoPaga(pendencia,diaPago,formaPagamento="Pix") {
+    if(!pendencia||!diaPago){alert("Informe a data de pagamento.");return false;}
+    const pedido={id:crypto.randomUUID(),ids:pendencia.itens.map(e=>e.id),cliente:pendencia.cliente,diaPago,formaPagamento,hoje};
+    const ok=await executarOperacaoRelacao(dados=>aplicarPagamentoRelacao(dados,pedido),{tipo:"Pagamento",modulo:"Pendências",descricao:`Relação de ${pendencia.cliente} paga via ${formaPagamento}`,itemId:pedido.id,valorNovo:`${pedido.ids.length} serviços - ${diaPago}`});
+    if(ok)setClientePendenciaSelecionado(null);
+    return ok;
+  }
+  async function desfazerUltimaRelacaoPaga(id) {
+    if(!window.confirm("Desfazer este pagamento e devolver os serviços para as pendências?"))return false;
+    return executarOperacaoRelacao(dados=>desfazerPagamentoRelacao(dados,id),{tipo:"Desfazer pagamento",modulo:"Pendências",descricao:"Pagamento da relação desfeito",itemId:id});
+  }
+  async function excluirRelacaoHistorico(id) {
+    if(!window.confirm("Excluir somente este registro do histórico? Os serviços continuam com o pagamento atual. Para reabrir a dívida, use Desfazer pagamento."))return false;
+    return executarOperacaoRelacao(dados=>removerHistoricoRelacao(dados,id),{tipo:"Exclusão",modulo:"Pendências",descricao:"Registro do histórico da relação excluído",itemId:id});
   }
 
   function editar(tipo, item) {
@@ -2864,6 +2815,8 @@ excluirHistoricoRecebimentoCartao,
     salvarCliente,
     salvarRelacaoPaga,
     desfazerUltimaRelacaoPaga,
+    excluirRelacaoHistorico,
+    operandoRelacao,
     editar,
     remover,
     cancelarEdicao,

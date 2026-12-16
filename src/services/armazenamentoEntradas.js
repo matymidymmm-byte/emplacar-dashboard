@@ -45,3 +45,23 @@ export function observarSistema(ref, callback, erro = console.error) {
   }, erro);
   return ()=>{ativo=false; cancelar();};
 }
+
+// Lê a versão atual e grava relação e entradas na mesma transação.
+export async function transformarSistema(ref, transformar) {
+ return runTransaction(ref.firestore, async tx=>{
+  const snap=await tx.get(ref);if(!snap.exists())throw Error('Sistema não encontrado.');
+  const raiz=snap.data(),n=raiz[CAMPO]??0;
+  if(!Number.isInteger(n)||n<0||n>200)throw Error('Manifesto inválido');
+  const partes=await Promise.all(Array.from({length:n},(_,i)=>tx.get(parte(ref,i))));
+  if(partes.some(p=>!p.exists()||!Array.isArray(p.data().registros)))throw Error('Parte de entradas ausente');
+  const entradas=Object.hasOwn(raiz,CAMPO)?partes.flatMap(p=>p.data().registros):(raiz.entradas||[]);
+  const mudancas=transformar({...raiz,entradas});
+  if(Object.hasOwn(mudancas,'entradas')){
+   const novas=dividirEntradas(mudancas.entradas);
+   for(let i=0;i<novas.length;i++)tx.set(parte(ref,i),{registros:novas[i]});
+   for(let i=novas.length;i<n;i++)tx.delete(parte(ref,i));
+   const {entradas:_,...resto}=mudancas;
+   tx.set(ref,{...resto,[CAMPO]:novas.length,entradas:deleteField()},{merge:true});
+  }else if(Object.keys(mudancas).length)tx.set(ref,mudancas,{merge:true});
+ });
+}

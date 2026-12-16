@@ -54,6 +54,7 @@
     historicoRelacoes,
     desfazerUltimaRelacaoPaga,
     excluirRelacaoHistorico,
+    operandoRelacao = false,
   }) {
     const [diaPagamento, setDiaPagamento] = useState(
       new Date().toISOString().slice(0, 10)
@@ -182,7 +183,7 @@
       setSelecionados([]);
     }
 
-    function salvarSelecionados() {
+    async function salvarSelecionados() {
       if (!detalhePendencia) return;
 
       if (itensSelecionados.length === 0) {
@@ -190,7 +191,7 @@
         return;
       }
 
-      salvarRelacaoPaga(
+      const ok=await salvarRelacaoPaga(
         {
           cliente: detalhePendencia.cliente,
           quantidade: itensSelecionados.length,
@@ -201,15 +202,15 @@
         formaPagamento
       );
 
-      setSelecionados([]);
+      if(ok)setSelecionados([]);
     }
 
-    function salvarRelacaoInteira() {
+    async function salvarRelacaoInteira() {
       if (!detalhePendencia) return;
 
-      salvarRelacaoPaga(detalhePendencia, diaPagamento, formaPagamento);
+      const ok=await salvarRelacaoPaga(detalhePendencia, diaPagamento, formaPagamento);
 
-      setSelecionados([]);
+      if(ok)setSelecionados([]);
     }
 
     function gerarMensagemCobranca(pendencia) {
@@ -616,6 +617,7 @@
 
     return (
       <>
+        {operandoRelacao&&<p role="status">Salvando operação de pagamento… Aguarde a confirmação.</p>}
         <Card titulo="Clientes com pendência">
           <Tabela
             colunas={["Cliente", "Placas em aberto", "Total", "Ações"]}
@@ -719,11 +721,11 @@
                   Limpar seleção
                 </button>
 
-                <button style={styles.botao} onClick={salvarSelecionados}>
+                <button style={styles.botao} disabled={operandoRelacao} onClick={salvarSelecionados}>
                   Salvar selecionados como pagos
                 </button>
 
-                <button style={styles.botao} onClick={salvarRelacaoInteira}>
+                <button style={styles.botao} disabled={operandoRelacao} onClick={salvarRelacaoInteira}>
                   Salvar relação inteira como paga
                 </button>
               </div>
@@ -821,14 +823,14 @@
 
                   <button
                     style={styles.botao}
-                    onClick={() => desfazerUltimaRelacaoPaga(relacao.id)}
+                    disabled={operandoRelacao} onClick={() => desfazerUltimaRelacaoPaga(relacao.id)}
                   >
                     Desfazer pagamento
                   </button>
 
                   <button
                     style={styles.excluir}
-                    onClick={() => excluirRelacaoHistorico(relacao.id)}
+                    disabled={operandoRelacao} onClick={() => excluirRelacaoHistorico(relacao.id)}
                   >
                     Excluir histórico
                   </button>
