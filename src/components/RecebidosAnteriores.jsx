@@ -17,18 +17,21 @@ export function selecionarRecebidosAnteriores(entradas, inicio, fim, ehVendaReal
 }
 
 export default function RecebidosAnteriores({entradas, inicioMes, fimMes, ehVendaReal, dataRecebimentoEntrada, moeda, editar}) {
-  const [aberto,setAberto] = useState(true);
+  const [aberto,setAberto] = useState(false);
   const recebidos = useMemo(() => selecionarRecebidosAnteriores(entradas,inicioMes,fimMes,ehVendaReal,dataRecebimentoEntrada), [entradas,inicioMes,fimMes,ehVendaReal,dataRecebimentoEntrada]);
   const total = recebidos.reduce((s,e) => s + Number(e.valor || 0), 0);
-  return <Card titulo="Recebidos neste mês — serviços de períodos anteriores">
-    <div style={{...styles.resumoFiltro,display:'flex',flexWrap:'wrap',alignItems:'center',gap:14}}>
-      <span><strong>Serviços recebidos:</strong> {recebidos.length}</span>
-      <span><strong>Valor total:</strong> {moeda.format(total)}</span>
-      <button type="button" style={{...styles.botaoCinza,marginLeft:'auto'}} aria-expanded={aberto} aria-controls="recebidos-anteriores-lista" onClick={()=>setAberto(v=>!v)}>{aberto?'Ocultar lista':'Mostrar lista'}</button>
+  return <div className="nx-antigos-painel"><Card titulo="Recebidos antigos">
+    <div className="nx-antigos-cabecalho">
+      <div className="nx-antigos-indicadores">
+        <div className="nx-antigos-metrica"><span>Serviços recebidos</span><strong>{recebidos.length}</strong></div>
+        <div className="nx-antigos-metrica nx-antigos-total"><span>Total recebido</span><strong>{moeda.format(total)}</strong></div>
+      </div>
+      <button type="button" className="nx-antigos-toggle" aria-expanded={aberto} aria-controls="recebidos-anteriores-conteudo" onClick={()=>setAberto(v=>!v)}><span aria-hidden="true">{aberto?'▴':'▾'}</span> {aberto?'Ocultar recebidos antigos':'Mostrar recebidos antigos'}</button>
     </div>
-    <p style={{fontSize:13,margin:'8px 0 14px'}}>Serviços anteriores a {dataBR(inicioMes)}, recebidos entre {dataBR(inicioMes)} e {dataBR(fimMes)}. Valores dos serviços; esta lista não adiciona lançamentos ao faturamento do período.</p>
-    <ConferenciaRecebidosAnteriores {...{recebidos,dataRecebimentoEntrada,moeda,inicioMes,fimMes}} />
-    <div id="recebidos-anteriores-lista" hidden={!aberto} className="nx-recebidos-anteriores">
+    <div id="recebidos-anteriores-conteudo" hidden={!aberto} className="nx-antigos-conteudo">
+      <p className="nx-antigos-periodo">Recebidos de <strong>{dataBR(inicioMes)}</strong> a <strong>{dataBR(fimMes)}</strong> · Serviços anteriores a {dataBR(inicioMes)}.</p>
+      <ConferenciaRecebidosAnteriores {...{recebidos,dataRecebimentoEntrada,moeda,inicioMes,fimMes}} />
+      <div className="nx-recebidos-anteriores">
       {recebidos.length === 0 ? <p>Nenhum serviço de período anterior recebido no período selecionado.</p> : <Tabela
         colunas={["Data do serviço","Tipo","Cliente","Serviço","Placa","Renavan","Processo","Proprietário","CPF","Chassi","Valor","Status","Pago via","Recebido em","Categoria","Observação","Ações"]}
         dados={recebidos.map(e=>[
@@ -36,6 +39,7 @@ export default function RecebidosAnteriores({entradas, inicioMes, fimMes, ehVend
           <button type="button" style={styles.editar} onClick={()=>editar('entrada',e)}>Editar</button>
         ])}
       />}
+      </div>
     </div>
-  </Card>;
+  </Card></div>;
 }
