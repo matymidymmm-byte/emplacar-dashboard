@@ -1,4 +1,4 @@
-  import { useState } from "react";
+  import { useRef, useState } from "react";
   import jsPDF from "jspdf";
 
   import styles from "../styles/styles.js";
@@ -28,9 +28,10 @@
     inicioMes = "",
     fimMes = "",
     fechamentoProvavel = "",
-    estoqueResumo = [],
   }) {
     const [dataSelecionada, setDataSelecionada] = useState(hoje);
+    const relatorioRef = useRef(null);
+    const [exportando,setExportando] = useState(false);
 
     function dataValida(data) {
       if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return false;
@@ -285,43 +286,37 @@
       .sort((a, b) => b.valor - a.valor)
       .slice(0, 5);
 
-    async function exportarPDF() {
-      const elemento = document.querySelector("main");
-
-      if (!elemento) {
-        alert("Relatório não encontrado.");
-        return;
-      }
-
-      const canvas = await html2canvas(elemento, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: "#020617",
-        windowWidth: elemento.scrollWidth,
-        windowHeight: elemento.scrollHeight,
-      });
-
-      const imagem = canvas.toDataURL("image/png");
-      const doc = new jsPDF("p", "mm", "a4");
-
-      const larguraPDF = 210;
-      const alturaPagina = 297;
-      const alturaImagem = (canvas.height * larguraPDF) / canvas.width;
-
-      let alturaRestante = alturaImagem;
-      let posicao = 0;
-
-      doc.addImage(imagem, "PNG", 0, posicao, larguraPDF, alturaImagem);
-      alturaRestante -= alturaPagina;
-
-      while (alturaRestante > 0) {
-        posicao -= alturaPagina;
-        doc.addPage();
-        doc.addImage(imagem, "PNG", 0, posicao, larguraPDF, alturaImagem);
-        alturaRestante -= alturaPagina;
-      }
-
-      doc.save(`relatorio-diario-${dataSelecionada}.pdf`);
+    async function baixarRelatorio(formato) {
+      if(exportando||!relatorioRef.current)return;
+      setExportando(true);
+      try {
+        const elemento=relatorioRef.current;
+        const canvas=await html2canvas(elemento,{scale:2,useCORS:true,backgroundColor:'#020617',windowWidth:Math.max(1100,elemento.scrollWidth),ignoreElements:e=>e.hasAttribute('data-nao-exportar')});
+        if(formato==='png'){
+          const a=document.createElement('a');a.href=canvas.toDataURL('image/png');a.download=`relatorio-diario-${dataSelecionada}.png`;a.click();
+        } else {
+          const doc=new jsPDF('p','mm','a4'),largura=190,altura=277;
+          const alturaPixels=Math.max(1,Math.floor(altura*canvas.width/largura));
+          for(let y=0;y<canvas.height;y+=alturaPixels){
+            if(y)doc.addPage();
+            const fatia=document.createElement('canvas');fatia.width=canvas.width;fatia.height=Math.min(alturaPixels,canvas.height-y);
+            fatia.getContext('2d').drawImage(canvas,0,y,canvas.width,fatia.height,0,0,canvas.width,fatia.height);
+            doc.addImage(fatia.toDataURL('image/png'),'PNG',10,10,largura,fatia.height*largura/canvas.width);
+          }
+          doc.save(`relatorio-diario-${dataSelecionada}.pdf`);
+        }
+      }catch(e){console.error(e);alert('Não foi possível baixar o relatório. Tente novamente.');}
+      finally{setExportando(false);}
+    }
+    function GraficoBarrasRelatorio({titulo,itens}) {
+      const max=Math.max(1,...itens.map(i=>Math.abs(Number(i.valor)||0)));
+      return <div style={{background:'#111c30',border:'1px solid #334155',borderRadius:14,padding:18,color:'#e2e8f0'}}>
+        <h3 style={{margin:'0 0 16px',fontSize:16}}>{titulo}</h3>
+        {itens.map(i=><div key={i.nome} style={{margin:'12px 0'}}>
+          <div style={{display:'flex',justifyContent:'space-between',gap:12,fontSize:13,marginBottom:6}}><span>{i.nome}</span><strong>{moeda.format(i.valor)}</strong></div>
+          <div style={{height:14,background:'#253349',borderRadius:7,overflow:'hidden'}}><div style={{height:'100%',width:`${Math.abs(Number(i.valor)||0)/max*100}%`,background:i.cor,borderRadius:7}} /></div>
+        </div>)}
+      </div>;
     }
 
   function copiarWhatsApp() {
@@ -337,250 +332,12 @@
             .join("\n")
         : "Nenhuma venda registrada.";
 
-    const itensEstoqueSelecionados = estoqueResumo.filter(
-      (item) => item.exibirNoRelatorio
-    );
-
-    function obterAlertaPlaca(item) {
-      const saldo = Math.round(Number(item.saldoDisponivel || 0));
-      const produtoNormalizado = normalizarTexto(item.produto);
-
-      if (produtoNormalizado === "VEICULAR PADRAO") {
-        if (saldo <= 50) {
-          return {
-            nivel: "critico",
-            texto: "🔴 ESTOQUE CRÍTICO",
-            orientacao: "Comprar blanks imediatamente.",
-          };
-        }
-
-        if (saldo <= 110) {
-          return {
-            nivel: "baixo",
-            texto: "🟠 ESTOQUE BAIXO",
-            orientacao: "Programar nova compra.",
-          };
-        }
-      }
-
-      if (produtoNormalizado === "MOTO PADRAO") {
-        if (saldo <= 25) {
-          return {
-            nivel: "critico",
-            texto: "🔴 ESTOQUE CRÍTICO",
-            orientacao: "Comprar blanks imediatamente.",
-          };
-        }
-
-        if (saldo <= 75) {
-          return {
-            nivel: "baixo",
-            texto: "🟠 ESTOQUE BAIXO",
-            orientacao: "Programar nova compra.",
-          };
-        }
-      }
-
-      return null;
-    }
-
-    const placasSelecionadas = itensEstoqueSelecionados.filter(
-      (item) => item.unidade === "un"
-    );
-
-    const alertasEstoque = placasSelecionadas
-      .map((item) => {
-        const alerta = obterAlertaPlaca(item);
-
-        if (!alerta) return null;
-
-        return {
-          produto: item.produto,
-          saldo: Math.round(Number(item.saldoDisponivel || 0)),
-          ...alerta,
-        };
-      })
-      .filter(Boolean)
-      .sort((a, b) => {
-        if (a.nivel === "critico" && b.nivel !== "critico") return -1;
-        if (a.nivel !== "critico" && b.nivel === "critico") return 1;
-        return a.saldo - b.saldo;
-      });
-
-    const alertasTexto =
-    alertasEstoque.length > 0
-      ? `⚠️ ALERTAS DE ESTOQUE
-
-  ${alertasEstoque
-    .map((alerta) => {
-      const icone = alerta.nivel === "critico" ? "🔴" : "🟠";
-
-      const situacao =
-        alerta.nivel === "critico"
-          ? "Estoque crítico."
-          : "Estoque baixo.";
-
-      const unidade =
-        normalizarTexto(alerta.produto) === "MOTO PADRAO"
-          ? "placas"
-          : "blanks";
-
-      return `${icone} ${alerta.produto}
-
-  • ${situacao}
-  • Estoque atual: ${alerta.saldo} ${unidade}
-
-  Recomendação:
-  ${alerta.orientacao}`;
-    })
-    .join("\n\n")}
-
-  ────────────────
-
-  `
-      : "";
-
-  const estoqueTexto = itensEstoqueSelecionados.length
-      ? (() => {
-          const ordemPlacas = [
-  "VEICULAR PADRAO",
-  "MOTO PADRAO",
-];
-
-const placas = itensEstoqueSelecionados
-  .filter((item) => item.unidade === "un")
-  .sort((a, b) => {
-    const produtoA = normalizarTexto(a.produto);
-    const produtoB = normalizarTexto(b.produto);
-
-    const indiceA = ordemPlacas.indexOf(produtoA);
-    const indiceB = ordemPlacas.indexOf(produtoB);
-
-    const prioridadeA = indiceA === -1 ? 999 : indiceA;
-    const prioridadeB = indiceB === -1 ? 999 : indiceB;
-
-    if (prioridadeA !== prioridadeB) {
-      return prioridadeA - prioridadeB;
-    }
-
-    return produtoA.localeCompare(produtoB);
-  });
-
-          const ribbons = itensEstoqueSelecionados.filter(
-            (item) =>
-              item.unidade === "m" &&
-              Number(item.metragemRolo || 0) > 0
-          );
-
-          let txt = "📦 RESUMO DO ESTOQUE\n\n";
-
-          if (placas.length > 0) {
-            txt += "🚗 PLACAS\n\n";
-
-            placas.forEach((item) => {
-  const saldo = Math.round(
-    Number(item.saldoDisponivel || 0)
-  );
-
-  const produtoNormalizado = normalizarTexto(item.produto);
-
-  const ehPlacaPrincipal =
-    produtoNormalizado === "VEICULAR PADRAO" ||
-    produtoNormalizado === "MOTO PADRAO";
-
-  const unidade =
-    produtoNormalizado === "MOTO PADRAO"
-      ? "placas"
-      : "blanks";
-
-  txt += `${item.produto}\n`;
-  txt += `Estoque atual: ${saldo} ${unidade}\n`;
-
-  if (!ehPlacaPrincipal) {
-    txt += "\n";
-    return;
-  }
-
-  if (item.diasRestantes === 999) {
-    txt += `Autonomia: Sem consumo recente\n\n`;
-    return;
-  }
-
-  const diasAutonomia = Math.max(
-    Math.floor(Number(item.diasRestantes || 0)),
-    0
-  );
-
-  const dataTerminoEstimada = (() => {
-    const data = new Date(`${dataSelecionada}T00:00:00`);
-    data.setDate(data.getDate() + diasAutonomia);
-    return data.toISOString().slice(0, 10);
-  })();
-
-  txt += `Autonomia: ~${diasAutonomia} dias\n`;
-  txt += `Previsão de término: ${dataBR(dataTerminoEstimada)}\n\n`;
-});
-          }
-
-          if (ribbons.length > 0) {
-            if (placas.length > 0) {
-              txt += "────────────────\n\n";
-            }
-
-            txt += "🎞️ RIBBONS\n\n";
-
-            ribbons.forEach((item) => {
-              const saldoDisponivel = Math.max(
-                Number(item.saldoDisponivel || 0),
-                0
-              );
-
-              const metragemRolo = Number(item.metragemRolo || 0);
-
-              const rolosFechados =
-                metragemRolo > 0
-                  ? Math.floor(saldoDisponivel / metragemRolo)
-                  : 0;
-
-              const metrosRoloAberto =
-                metragemRolo > 0
-                  ? Math.round(saldoDisponivel % metragemRolo)
-                  : 0;
-
-              txt += `${item.produto}\n`;
-
-              if (item.usoRibbonRelatorio) {
-                txt += `${item.usoRibbonRelatorio}\n`;
-              }
-
-              if (rolosFechados > 0) {
-                txt += `📦 ${rolosFechados} ${
-                  rolosFechados === 1
-                    ? "rolo fechado"
-                    : "rolos fechados"
-                }\n`;
-              }
-
-              if (metrosRoloAberto > 0) {
-                txt += `🎞️ 1 rolo em uso (~${metrosRoloAberto} m)\n`;
-              }
-
-              txt += `${Math.round(
-                saldoDisponivel
-              )} m disponíveis\n\n`;
-            });
-          }
-
-          return txt.trim();
-        })()
-      : "";
-
     const texto = `
   📊 RELATÓRIO DIÁRIO
 
   📅 ${dataBR(dataSelecionada)}
 
-  ${alertasTexto}💰 Faturamento do dia
+  💰 Faturamento do dia
   ${moeda.format(faturamentoDia)}
 
   🚗 Serviços realizados
@@ -596,17 +353,15 @@ const placas = itensEstoqueSelecionados
 
   ${rankingTexto}
 
-  ────────────────
-
-  ${estoqueTexto}
+  📈 Projeção no fechamento
+  ${moeda.format(projecaoMeta)}
+  Estimativa pelo ritmo atual, não garantida.
   `;
 
-    navigator.clipboard.writeText(texto.trim());
-
-alert("Resumo copiado para WhatsApp.");
+    navigator.clipboard.writeText(texto.trim()).then(()=>alert("Resumo copiado para WhatsApp."),()=>alert("Não foi possível copiar. Verifique a permissão do navegador."));
 }
 return (
-    <>
+    <div ref={relatorioRef}>
       <div style={styles.dashboardTopo}>
         <div>
           <h1 style={styles.dashboardTitulo}>Relatório Diário</h1>
@@ -624,16 +379,17 @@ return (
             alignItems: "center",
           }}
         >
-          <button style={styles.botaoDashboard} onClick={exportarPDF}>
-            Exportar PDF
+          <button data-nao-exportar disabled={exportando} style={styles.botaoDashboard} onClick={()=>baixarRelatorio("pdf")}>
+            {exportando?"Preparando…":"Exportar PDF"}
           </button>
+          <button data-nao-exportar disabled={exportando} style={styles.botaoDashboard} onClick={()=>baixarRelatorio("png")}>Baixar imagem</button>
 
           <button
             style={{
               ...styles.botaoDashboard,
               background: "linear-gradient(135deg,#16a34a 0%,#15803d 100%)",
             }}
-            onClick={copiarWhatsApp}
+            data-nao-exportar onClick={copiarWhatsApp}
           >
             Copiar WhatsApp
           </button>
@@ -693,6 +449,12 @@ return (
         />
       </div>
 
+      <div style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap',margin:'12px 0',color:'#94a3b8'}}><span>Data: {dataBR(dataSelecionada)}</span><span>Período da meta: {dataBR(inicioMetaSeguro)} a {dataBR(fimMetaSeguro)}</span></div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))',gap:16,marginBottom:18}}>
+        <GraficoBarrasRelatorio titulo="Movimento do dia" itens={[{nome:'Faturamento',valor:faturamentoDia,cor:'#38bdf8'},{nome:'Recebido',valor:caixaRecebidoDia,cor:'#22c55e'},{nome:'Saídas',valor:totalSaidasDia,cor:'#f87171'}]} />
+        <GraficoBarrasRelatorio titulo="Meta e projeção do período" itens={[{nome:'Faturado até a data',valor:faturadoAteHoje,cor:'#38bdf8'},{nome:'Meta',valor:Number(metaMensal||0),cor:'#a78bfa'},{nome:'Projeção no fechamento',valor:projecaoMeta,cor:'#fbbf24'}]} />
+      </div>
+      <p style={{fontSize:12,color:'#94a3b8'}}>Projeção estimada pelo faturamento médio por dia do período, considerando o fechamento configurado. Não é garantia de receita.</p>
       <Card titulo="Status da Meta">
         <div className="nx-meta-progress"><strong>{percentualMeta.toFixed(1)}%</strong><span>{moeda.format(faturadoAteHoje)} / {moeda.format(metaMensal || 0)}</span><progress max={100} value={Math.max(0, Math.min(100, percentualMeta || 0))}/></div>
         <div className="nx-meta-metrics" style={styles.kpisModernos}>
@@ -907,6 +669,6 @@ return (
           )}
         </Card>
       </div>
-    </>
+    </div>
   );
 }
