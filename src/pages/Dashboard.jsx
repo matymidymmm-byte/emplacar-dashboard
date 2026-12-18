@@ -1,3 +1,4 @@
+import {assinaturaCartao} from '../services/recebimentosCartao.js';
   import { useEffect, useState, useRef, useLayoutEffect } from "react";
   import jsPDF from "jspdf";
   import * as XLSX from "xlsx";
@@ -74,6 +75,7 @@ salvarFimPeriodo,
     statusConta,
 
     servicosPorDia,
+    operandoCartao = false,
     confirmarRecebimentoCartao,
     confirmarRecebimentoCartoesEmLote,
     desfazerRecebimentoCartao,
@@ -146,6 +148,7 @@ useEffect(() => {
     const [cartaoSelecionado, setCartaoSelecionado] = useState(null);
   const [modalCartaoAberto, setModalCartaoAberto] = useState(false);
   const [dataRecebimentoCartao, setDataRecebimentoCartao] = useState("");
+  const [valorBrutoCartao,setValorBrutoCartao]=useState("");
   const [valorLiquidoCartao, setValorLiquidoCartao] = useState("");
   const [cartoesSelecionados, setCartoesSelecionados] = useState([]);
   const [mesCartoesFiltro, setMesCartoesFiltro] = useState("");
@@ -1399,8 +1402,9 @@ const valorCartoesAReceberProximosDias = cartoesAReceberProximosDias.reduce(
     }
     function abrirModalReceberCartao(entrada) {
     setCartaoSelecionado(entrada);
-    setDataRecebimentoCartao(hojeReferencia);
-    setValorLiquidoCartao(String(Number(entrada.valor || 0).toFixed(2)));
+    setDataRecebimentoCartao(entrada.recebimentoCartaoConfirmado?entrada.dataRecebimentoCartao:hojeReferencia);
+    setValorBrutoCartao(String(Number(entrada.valor||0).toFixed(2)));
+    setValorLiquidoCartao(String(Number(entrada.recebimentoCartaoConfirmado?entrada.valorLiquidoRecebido:entrada.valor||0).toFixed(2)));
     setModalCartaoAberto(true);
   }
 
@@ -2817,7 +2821,7 @@ function CardRitmoMes({
         }}
       >
         <h2 style={{ marginBottom: 20 }}>
-          Confirmar recebimento de cartão
+          {cartaoSelecionado?.recebimentoCartaoConfirmado?"Editar recebimento de cartão":"Confirmar recebimento de cartão"}
         </h2>
 
         <div style={{ marginBottom: 12 }}>
@@ -2838,7 +2842,13 @@ function CardRitmoMes({
         />
 
         <Campo
-          label="Valor líquido recebido"
+          label="Valor pago pelo cliente (com gorjeta, se houver)"
+          valor={valorBrutoCartao}
+          mudar={setValorBrutoCartao}
+        />
+        <p style={{fontSize:12,color:'#cbd5e1'}}>Este valor atualiza a entrada. O líquido abaixo é o depósito da maquininha; a diferença será a taxa.</p>
+        <Campo
+          label="Valor líquido recebido no banco"
           valor={valorLiquidoCartao}
           mudar={setValorLiquidoCartao}
         />
@@ -2852,22 +2862,18 @@ function CardRitmoMes({
         >
           <button
             style={styles.botao}
-            onClick={() => {
-    confirmarRecebimentoCartao(
-      cartaoSelecionado.id,
-      dataRecebimentoCartao,
-      valorLiquidoCartao
-    );
-
-    fecharModalReceberCartao();
-  }}
+            disabled={operandoCartao}
+            onClick={async () => {
+              const ok=await confirmarRecebimentoCartao(cartaoSelecionado.id,dataRecebimentoCartao,valorLiquidoCartao,valorBrutoCartao,assinaturaCartao(cartaoSelecionado));
+              if(ok)fecharModalReceberCartao();
+            }}
           >
             Confirmar
           </button>
 
           <button
             style={styles.botaoCinza}
-            onClick={fecharModalReceberCartao}
+            disabled={operandoCartao} onClick={fecharModalReceberCartao}
           >
             Cancelar
           </button>
@@ -3370,18 +3376,10 @@ onKeyDown={(e) => {
 
       <button
       style={styles.botao}
-      onClick={() => {
-        if (!cartoesSelecionados.length) return;
-
-        const confirmar = window.confirm(
-          `Receber ${cartoesSelecionados.length} cartões selecionados?`
-        );
-
-        if (!confirmar) return;
-
-        confirmarRecebimentoCartoesEmLote(cartoesSelecionados);
-
-        setCartoesSelecionados([]);
+      disabled={operandoCartao} onClick={async () => {
+        if(!cartoesSelecionados.length)return;
+        const ok=await confirmarRecebimentoCartoesEmLote(cartoesSelecionados);
+        if(ok)setCartoesSelecionados([]);
       }}
     >
       Receber selecionados ({cartoesSelecionados.length})
@@ -3444,7 +3442,7 @@ entrada.recebimentoCartaoConfirmado
       {!entrada.recebimentoCartaoConfirmado ? (
         <button
           style={styles.botao}
-          onClick={() => abrirModalReceberCartao(entrada)}
+          disabled={operandoCartao} onClick={() => abrirModalReceberCartao(entrada)}
         >
           Receber
         </button>
@@ -3462,10 +3460,11 @@ entrada.recebimentoCartaoConfirmado
 
           <button
             style={styles.botaoCinza}
-            onClick={() => desfazerRecebimentoCartao(entrada.id)}
+            disabled={operandoCartao} onClick={() => desfazerRecebimentoCartao(entrada.id)}
           >
-            Desfazer
+            Desfazer repasse
           </button>
+          <button type="button" disabled={operandoCartao} style={styles.editar} onClick={()=>abrirModalReceberCartao(entrada)}>Editar recebimento</button>
 
           <button
             style={{
@@ -3498,23 +3497,11 @@ entrada.recebimentoCartaoConfirmado
         ...styles.botaoCinza,
         background: "#7f1d1d",
       }}
-      onClick={() => {
-        if (!historicoCartoesSelecionados.length) {
-          alert("Selecione pelo menos um cartão.");
-          return;
-        }
-
-        const confirmar = window.confirm(
-          `Excluir histórico de ${historicoCartoesSelecionados.length} cartões selecionados?`
-        );
-
-        if (!confirmar) return;
-
-        historicoCartoesSelecionados.forEach((id) => {
-          excluirHistoricoRecebimentoCartao(id);
-        });
-
-        setHistoricoCartoesSelecionados([]);
+      disabled={operandoCartao} onClick={async () => {
+        if(!historicoCartoesSelecionados.length)return;
+        if(!window.confirm(`Ocultar ${historicoCartoesSelecionados.length} cartões do histórico? Os depósitos serão mantidos.`))return;
+        const ok=await excluirHistoricoRecebimentoCartao(historicoCartoesSelecionados);
+        if(ok)setHistoricoCartoesSelecionados([]);
       }}
     >
       Excluir histórico selecionados ({historicoCartoesSelecionados.length})
@@ -3577,7 +3564,7 @@ entrada.recebimentoCartaoConfirmado
       {!entrada.recebimentoCartaoConfirmado ? (
         <button
           style={styles.botao}
-          onClick={() => abrirModalReceberCartao(entrada)}
+          disabled={operandoCartao} onClick={() => abrirModalReceberCartao(entrada)}
         >
           Receber
         </button>
@@ -3595,10 +3582,11 @@ entrada.recebimentoCartaoConfirmado
 
           <button
             style={styles.botaoCinza}
-            onClick={() => desfazerRecebimentoCartao(entrada.id)}
+            disabled={operandoCartao} onClick={() => desfazerRecebimentoCartao(entrada.id)}
           >
-            Desfazer
+            Desfazer repasse
           </button>
+          <button type="button" disabled={operandoCartao} style={styles.editar} onClick={()=>abrirModalReceberCartao(entrada)}>Editar recebimento</button>
 
           <button
             style={{

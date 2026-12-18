@@ -1,3 +1,4 @@
+import {receberCartao, desfazerCartao, ocultarHistoricoCartao, assinaturaCartao} from './services/recebimentosCartao.js';
 import {aplicarPagamentoRelacao, desfazerPagamentoRelacao, removerHistoricoRelacao} from './services/pagamentosRelacoes.js';
 import {contaLancada} from './components/recorrenciasUtils.js';
 import {mensagemErroLogin} from './services/loginExistente.js';
@@ -1679,6 +1680,9 @@ function listarRecebimentosAntigosDoPeriodo(inicio, fim) {
     return;
   }
 
+  if(antiga?.recebimentoCartaoConfirmado && (
+    numero(formulario.valor)!==Number(antiga.valor)||formulario.formaPagamento!==antiga.formaPagamento||formulario.status!==antiga.status||formulario.diaPago!==antiga.diaPago||formulario.data!==antiga.data
+  )){alert("Este cartão já foi recebido no banco. Para alterar o valor pago, líquido ou data do depósito, use Editar recebimento em Cartões. Para mudar a forma de pagamento ou reabrir a dívida, desfaça primeiro o repasse.");return;}
   const nova = {
     ...formulario,
 
@@ -1823,142 +1827,27 @@ valor: numero(formulario.valor),
 
   cancelarEdicao();
 }
-  function confirmarRecebimentoCartao(idEntrada, dataRecebimentoManual = "", valorLiquidoManual = "") {
-  const entrada = entradas.find((x) => String(x.id) === String(idEntrada));
-
-  if (!entrada) {
-    alert("Entrada não encontrada.");
-    return;
+  async function confirmarRecebimentoCartao(idEntrada,dataRecebimentoManual="",valorLiquidoManual="",valorBrutoManual="",assinatura="") {
+    const e=entradas.find(x=>String(x.id)===String(idEntrada));
+    if(!e){alert("Cartão não encontrado.");return false;}
+    const pedido={id:idEntrada,data:dataRecebimentoManual||hoje,liquido:valorLiquidoManual===""?e.valor:valorLiquidoManual,bruto:valorBrutoManual===""?e.valor:valorBrutoManual,assinatura:assinatura||assinaturaCartao(e)};
+    return executarOperacaoRelacao(dados=>receberCartao(dados,pedido),{tipo:"Recebimento cartão",modulo:"Cartões",descricao:`Recebimento atualizado: ${e.placa||e.cliente||e.id}`,itemId:e.id,valorAntigo:e,valorNovo:pedido});
   }
-
-  const valorVenda = Number(entrada.valor || 0);
-
-  const dataRecebimento = dataRecebimentoManual || hoje;
-
-if (!dataRecebimento) return;
-
-const valorLiquidoTexto = valorLiquidoManual || String(valorVenda.toFixed(2));
-
-if (!valorLiquidoTexto) return;
-
-  const valorLiquido = numero(valorLiquidoTexto);
-  const taxaCartao = Math.max(valorVenda - valorLiquido, 0);
-
-  const saidaTaxaId = taxaCartao > 0 ? Date.now() : "";
-
-  setEntradas((old) =>
-    old.map((item) =>
-      String(item.id) === String(idEntrada)
-        ? {
-    ...item,
-    status: "Pago",
-    recebimentoCartaoConfirmado: true,
-            dataRecebimentoCartao: dataRecebimento,
-            valorLiquidoRecebido: valorLiquido,
-            taxaCartao,
-            saidaTaxaCartaoId: saidaTaxaId,
-          }
-        : item
-    )
-  );
-
-  if (taxaCartao > 0) {
-    const novaSaidaTaxa = {
-      id: saidaTaxaId,
-      data: dataRecebimento,
-      formaPagamento: "Banco",
-      categoria: "Taxa maquininha",
-      tipoSaida: "Taxa de cartão",
-      conta: `Taxa maquininha - ${entrada.placa || entrada.cliente || "cartão"}`,
-      valor: taxaCartao,
-      status: "Pago",
-      origemEntradaCartaoId: entrada.id,
-    };
-
-    setSaidas((old) => [novaSaidaTaxa, ...old]);
+  async function confirmarRecebimentoCartoesEmLote(ids) {
+    const alvos=entradas.filter(e=>ids?.map(String).includes(String(e.id))&&!e.recebimentoCartaoConfirmado);
+    if(!alvos.length)return false;
+    if(!window.confirm(`Receber ${alvos.length} cartão(ões) hoje pelo valor integral, sem taxa? Para informar taxa ou gorjeta, use Receber individualmente.`))return false;
+    const pedidos=alvos.map(e=>({id:e.id,data:hoje,bruto:e.valor,liquido:e.valor,assinatura:assinaturaCartao(e)}));
+    return executarOperacaoRelacao(dados=>{const novo=pedidos.reduce((atual,p)=>({...atual,...receberCartao(atual,p)}),dados);return {entradas:novo.entradas,saidas:novo.saidas,historicoRelacoes:novo.historicoRelacoes||[]};},{tipo:"Recebimento cartão",modulo:"Cartões",descricao:`Recebimento de ${alvos.length} cartões sem taxa`,valorNovo:pedidos});
   }
-
-  registrarAlteracao({
-    tipo: "Recebimento cartão",
-    modulo: "Dashboard",
-    descricao: `${usuario?.email || "Usuário"} confirmou recebimento de cartão ${
-      entrada.placa || entrada.cliente || entrada.id
-    }`,
-    valorAntigo: valorVenda,
-    valorNovo: `Recebido ${valorLiquido} em ${dataRecebimento} | Taxa ${taxaCartao}`,
-    itemId: entrada.id,
-  });
-
-  
-}
-function confirmarRecebimentoCartoesEmLote(ids) {
-  if (!ids?.length) return;
-
-  const idsSelecionados = ids.map(String);
-
-  setEntradas((old) =>
-    old.map((entrada) => {
-      if (!idsSelecionados.includes(String(entrada.id))) {
-        return entrada;
-      }
-
-      return {
-        ...entrada,
-        status: "Pago",
-        recebimentoCartaoConfirmado: true,
-        dataRecebimentoCartao:
-          entrada.dataPagamento ||
-          entrada.diaPago ||
-          entrada.data ||
-          hoje,
-        valorLiquidoRecebido: Number(entrada.valor || 0),
-        taxaCartao: 0,
-      };
-    })
-  );
-}
-function desfazerRecebimentoCartao(idEntrada) {
-  const entrada = entradas.find((x) => String(x.id) === String(idEntrada));
-
-  if (!entrada) return;
-
-  if (entrada.saidaTaxaCartaoId) {
-    setSaidas((old) =>
-      old.filter(
-        (saida) => String(saida.id) !== String(entrada.saidaTaxaCartaoId)
-      )
-    );
+  async function desfazerRecebimentoCartao(idEntrada) {
+    const e=entradas.find(x=>String(x.id)===String(idEntrada));if(!e)return false;
+    if(!window.confirm("Desfazer o depósito da maquininha? O valor sairá do banco e a taxa será removida. O pagamento do cliente e o valor da entrada serão mantidos; o cartão voltará a receber."))return false;
+    return executarOperacaoRelacao(dados=>desfazerCartao(dados,{id:idEntrada,assinatura:assinaturaCartao(e)}),{tipo:"Desfazer recebimento cartão",modulo:"Cartões",descricao:"Repasse bancário e taxa do cartão desfeitos",itemId:idEntrada,valorAntigo:e});
   }
-
-  setEntradas((old) =>
-    old.map((item) =>
-      String(item.id) === String(idEntrada)
-        ? {
-            ...item,
-            recebimentoCartaoConfirmado: false,
-            dataRecebimentoCartao: "",
-            valorLiquidoRecebido: 0,
-            taxaCartao: 0,
-            saidaTaxaCartaoId: "",
-            historicoCartaoOculto: false,
-          }
-        : item
-    )
-  );
-}
-
-function excluirHistoricoRecebimentoCartao(idEntrada) {
-  setEntradas((old) =>
-    old.map((item) =>
-      String(item.id) === String(idEntrada)
-        ? {
-            ...item,
-            historicoCartaoOculto: true,
-          }
-        : item
-    )
-  );
-}
+  async function excluirHistoricoRecebimentoCartao(idEntrada) {
+    return executarOperacaoRelacao(dados=>ocultarHistoricoCartao(dados,Array.isArray(idEntrada)?idEntrada:[idEntrada]),{tipo:"Ocultar histórico",modulo:"Cartões",descricao:"Histórico do cartão ocultado; pagamento preservado",itemId:idEntrada});
+  }
   function salvarConta() {
     const nova = {
       ...contaForm,
@@ -2103,6 +1992,9 @@ function montarPrecosServicosCliente(cliente) {
 }
 
   function remover(tipo, id) {
+    const alvoCartao=tipo==="entrada"?entradas.find(e=>String(e.id)===String(id)):null;
+    const taxaVinculada=tipo==="saida"?saidas.find(e=>String(e.id)===String(id)):null;
+    if(alvoCartao?.recebimentoCartaoConfirmado||taxaVinculada?.origemEntradaCartaoId){alert("Este registro tem vínculo de cartão. Desfaça o repasse em Cartões antes de excluir.");return;}
     let itemRemovido = null;
 
     if (tipo === "entrada") {
@@ -2797,6 +2689,7 @@ setMovimentacoesCaixaBanco,
     podeEditarMeta,
     podeVerFinanceiro,
     podeOperarSistema,
+    operandoCartao: operandoRelacao,
     confirmarRecebimentoCartao,
     confirmarRecebimentoCartoesEmLote,
     desfazerRecebimentoCartao,

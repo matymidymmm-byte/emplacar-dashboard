@@ -565,7 +565,7 @@ OBSERVAÇÃO: ${item.observacao || ""}`,
                             {moeda.format(Number(x.valor || 0))}
                           </td>
 
-                          <td style={styles.td}>{x.status}</td>
+                          <td style={styles.td}>{x.status}{/cr[eé]dito|d[eé]bito/i.test(x.formaPagamento||'')&&x.status==='Pago'&&<small style={{display:'block',fontSize:11,marginTop:4,color:x.recebimentoCartaoConfirmado?'#22c55e':'#d97706'}}>{x.recebimentoCartaoConfirmado?'Repasse recebido no banco':'Cliente pagou · repasse pendente'}</small>}</td>
 
                           <td style={styles.td}>{formatarData(x.diaPago)}</td>
 
