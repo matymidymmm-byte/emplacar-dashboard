@@ -1,3 +1,4 @@
+import {corrigirSaidaConferencia} from './services/conferenciaFinanceira.js';
 import {receberCartao, desfazerCartao, ocultarHistoricoCartao, assinaturaCartao} from './services/recebimentosCartao.js';
 import {aplicarPagamentoRelacao, desfazerPagamentoRelacao, removerHistoricoRelacao} from './services/pagamentosRelacoes.js';
 import {contaLancada} from './components/recorrenciasUtils.js';
@@ -1949,6 +1950,17 @@ function montarPrecosServicosCliente(cliente) {
     } catch(e){console.error(e);alert(e.message||"Não foi possível salvar. Verifique a conexão e tente novamente.");return false;}
     finally {operacaoRelacaoRef.current=false;setOperandoRelacao(false);}
   }
+  async function ajustarSaidaConferencia(pedido) {
+    let atualizado;
+    const ok=await executarOperacaoRelacao(dados=>{
+      const pedidos=pedido.acao==='lote'?pedido.pedidos:[pedido];
+      let proximo=dados;
+      for(const p of pedidos)proximo={...proximo,...corrigirSaidaConferencia(proximo,p)};
+      atualizado={saidas:proximo.saidas,contas:proximo.contas||[]};
+      return atualizado;
+    },{tipo:"Sincronização Excel",modulo:"Saídas",descricao:pedido.acao==='adicionar'?"Saída adicionada após conferência do Excel":"Saídas ajustadas com Excel e vínculos preservados",valorAntigo:pedido.antes||'',valorNovo:pedido,itemId:pedido.id||pedido.antes?.id||''});
+    return ok?atualizado:null;
+  }
   async function salvarRelacaoPaga(pendencia,diaPago,formaPagamento="Pix") {
     if(!pendencia||!diaPago){alert("Informe a data de pagamento.");return false;}
     const pedido={id:crypto.randomUUID(),ids:pendencia.itens.map(e=>e.id),cliente:pendencia.cliente,diaPago,formaPagamento,hoje};
@@ -2663,6 +2675,8 @@ valeEmAbertoTotal,
 }
 
   const propsGlobais = {
+    ajustarSaidaConferencia,
+    operandoConferencia: operandoRelacao,
     empresaId,
     dadosEmpresa,
     setDadosEmpresa,

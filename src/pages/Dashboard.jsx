@@ -1,3 +1,5 @@
+import {compararSaidasFinanceiras, compararParSaida, mesmoCampoConferencia} from '../services/conferenciaFinanceira.js';
+import './ConferenciaCompacta.css';
 import {assinaturaCartao} from '../services/recebimentosCartao.js';
   import { useEffect, useState, useRef, useLayoutEffect } from "react";
   import jsPDF from "jspdf";
@@ -86,6 +88,9 @@ salvarFimPeriodo,
     setEntradas, setSaidas, registrarAlteracao, podeOperarSistema, formasPagamento = [],
     saidas,
     contas,
+    recorrencias = [],
+    ajustarSaidaConferencia,
+    operandoConferencia = false,
 
     dataRecebimentoEntrada,
     ehVendaReal,
@@ -217,7 +222,7 @@ function baixarConferencia(formato) {
       pendencias.forEach((item,i)=>{
         const reg=item.excel||item.sistema||{};
         const dif=new Map((item.diferencas||[]).map(d=>[d.chave === "proprietario" ? "Proprietário" : d.nome,d]));
-        const chaves=[...new Set([...(r.colunasPresentes||[]),...Object.keys(campos).filter(k=>dif.has(campos[k]))])];
+        const chaves=item.diferencas?.length?item.diferencas.map(d=>d.chave):(tipoConferenciaExcel==="saidas"?["data","conta","valor","formaPagamento","status"]:["data","placa","cliente","valor","formaPagamento","diaPago"]);
         ordenarNomeConferencia(chaves);
         const grupos=[]; for(let j=0;j<chaves.length;j+=7) grupos.push(chaves.slice(j,j+7));
         if(!grupos.length) grupos.push(["data","valor"]);
@@ -234,7 +239,7 @@ function baixarConferencia(formato) {
           pdf.setFontSize(8);
           const linhas=rows.map(row=>row.map((v,j)=>pdf.splitTextToSize(String(v),widths[j]-4)));
           const alturas=linhas.map(row=>Math.max(7,...row.map(v=>v.length*3.4+4)));
-          const titulo=`${i+1}. Linha Excel: ${item.excel?.linhaExcel||"—"} | ${[reg.placa,reg.processo,reg.cliente,reg.conta].filter(Boolean).join(" / ")} ${item.titulo||""} (${g+1}/${grupos.length})`;
+          const titulo=`${i+1}. ${item.grupoNome||"Período"} | Linha Excel: ${item.excel?.linhaExcel||"—"} | ${[reg.placa,reg.processo,reg.cliente,reg.conta].filter(Boolean).join(" / ")} ${item.titulo||""} (${g+1}/${grupos.length})`;
           const tit=pdf.splitTextToSize(titulo,277); const th=tit.length*4+4;
           if(y+th+alturas.reduce((a,b)=>a+b,0)>198){pdf.addPage();y=12;cabecalho();}
           pdf.setFont("helvetica","bold");pdf.setTextColor(15,23,42);pdf.text(tit,10,y+3);y+=th;
@@ -338,15 +343,12 @@ useLayoutEffect(() => {
         .replace(/[\u0300-\u036f]/g, "");
     }
 function valorExcelParaNumero(valor) {
-  const limpo = String(valor || "")
-    .replace(/R\$/gi, "")
-    .replace(/\s/g, "")
-    .replace(/\./g, "")
-    .replace(",", ".")
-    .replace(/[^0-9.-]/g, "");
-
-  const resultado = Number(limpo);
-  return Number.isFinite(resultado) ? resultado : 0;
+  let v=String(valor??'').replace(/R\$/gi,'').replace(/\s/g,'').trim();
+  if(v==='-')return 0;
+  if(v.includes(','))v=v.replace(/\./g,'').replace(',','.');
+  else if(/^\d{1,3}(\.\d{3})+$/.test(v))v=v.replace(/\./g,'');
+  if(!/^-?\d+(\.\d{1,2})?$/.test(v)||!Number.isFinite(Number(v)))throw Error(`Valor inválido na tabela: ${valor}. Confira a coluna VALOR.`);
+  return Number(v);
 }
 
 function cabecalhoExcel(texto) {
@@ -420,6 +422,7 @@ function lerTabelaConferencia(textoColado, tipo = "entradas") {
 }
 
 function compararRegistrosConferencia(linhasExcel, registrosSistema, colunasPresentes, tipo) {
+  if(tipo === "saidas") return compararSaidasFinanceiras(linhasExcel,registrosSistema,colunasPresentes,recorrencias,moeda);
   const normal = (v) => normalizarTexto(v).trim().replace(/\s+/g, " ");
   const soDigitos = (v) => String(v ?? "").replace(/\D/g, "");
   const campo = (registro, chave) => {
@@ -751,6 +754,29 @@ function compararResumoDia(excel, sistema) {
 }
 
 const [selecionadosSync, setSelecionadosSync] = useState([]);
+const [vinculosEscolhidos,setVinculosEscolhidos] = useState({});
+function pedidoConferencia(item,acao) {
+ return {acao,excel:item.excel,colunas:resultadoConferenciaExcel.colunasPresentes,antes:item.sistema,id:crypto.randomUUID(),operacaoId:crypto.randomUUID()};
+}
+async function aplicarSaidaExcel(item,acao) {
+ const r=resultadoConferenciaExcel;
+ if(!r||r.primeiraData!==inicioMes||r.ultimaData!==fimMes)return alert("Refaça a conferência no período atual.");
+ if(!podeOperarSistema||operandoConferencia)return;
+ const e=item.excel, n=item.sistema;
+ if(!window.confirm(acao==='adicionar'?`Adicionar saída de ${e.conta}, ${moeda.format(e.valor)}, em ${dataBR(e.data)}? Confira se não corresponde a uma saída existente com outro nome.`:`Usar os dados do Excel para ${n.conta}?\nData: ${n.data} → ${e.data}\nValor: ${moeda.format(n.valor)} → ${moeda.format(e.valor)}\nPagamento: ${n.formaPagamento} → ${e.formaPagamento}\nA conta a pagar vinculada, se houver, será atualizada junto.`))return;
+ const novo=await ajustarSaidaConferencia(pedidoConferencia(item,acao));
+ if(novo){atualizarCacheConferencia({ultimaSync:[]});executarConferenciaExcel(novo.saidas);}
+}
+function vincularSaidaExcel(item,id) {
+ const r=resultadoConferenciaExcel,n=r.detalhes.find(d=>!d.excel&&String(d.sistema?.id)===String(id))?.sistema;
+ if(!n)return;
+ const par={...compararParSaida(item.excel,n,r.colunasPresentes,recorrencias,moeda),grupo:item.grupo,grupoNome:item.grupoNome};
+ const detalhes=r.detalhes.filter(d=>d!==item&&!(d.sistema&&String(d.sistema.id)===String(id)));
+ detalhes.push(par);
+ atualizarCacheConferencia({resultado:{...r,detalhes,resumos:r.resumos?.map(g=>({...g,divergencias:detalhes.filter(d=>d.grupo===g.id&&d.situacao!=="verde").length}))}});
+ setSelecionadosSync([]);
+}
+
 const chaveSync = item => String(item.grupo || "periodo") + ":" + String(item.excel?.linhaExcel ?? "") + ":" + String(item.sistema?.id ?? "");
 function motivoBloqueioSync(d, r, revisado = false) {
   const tipo=tipoConferenciaExcel, origem=tipo === "entradas" ? entradas : saidas;
@@ -759,6 +785,10 @@ function motivoBloqueioSync(d, r, revisado = false) {
   if(!e || !n || n.id == null || !d.diferencas?.length) return "Registro sem correspondência segura";
   const atual=origem.find(x=>x.id===n.id);
   if(!atual || JSON.stringify(atual)!==JSON.stringify(n)) return "Registro alterado após conferência";
+  if(tipo==='saidas'){
+    if((atual.origemEntradaCartaoId||atual.saidaTaxaCartaoId)&&d.diferencas.some(x=>['data','valor','formaPagamento','status'].includes(x.chave)))return "Ajuste esta taxa na área de cartões, em Editar recebimento.";
+    return "";
+  }
   const vinculado=!!(atual.relacaoPagaId || atual.recebimentoCartaoConfirmado || atual.saidaTaxaCartaoId || atual.origemEntradaCartaoId || atual.contaId || contas.some(c=>c.saidaGeradaId && String(c.saidaGeradaId)===String(atual.id)));
   const cadastrais=["cliente","tipo","produto","placa","cpf","processo","renavan","chassi","proprietario","categoriaPlaca","observacao","conta","tipoSaida","categoria"];
   if(revisado && vinculado && d.diferencas.some(x=>!cadastrais.includes(x.chave))) return "Registro vinculado: alterações de valor, data ou pagamento exigem edição na origem financeira";
@@ -771,16 +801,25 @@ function motivoBloqueioSync(d, r, revisado = false) {
   if(pago && (!dataValida(pago) || pago < (e.data || atual.data))) return "Data de pagamento inválida ou anterior à venda";
   return "";
 }
-function sincronizarExcel(apenasSelecionados = false) {
+async function sincronizarExcel(apenasSelecionados = false, itemUnico = null) {
   if (!podeOperarSistema) return;
   const r = resultadoConferenciaExcel;
   if (!r || r.primeiraData !== inicioMes || r.ultimaData !== fimMes) return alert("Refaça a conferência no período atual.");
   if (tipoConferenciaExcel === "entradas" && r.versaoRecorteAntigos !== 2) return alert("Refaça a conferência para aplicar o recorte corrigido dos recebimentos antigos.");
+  if(r.versaoConferencia!==3)return alert("Refaça a conferência para aplicar as regras atualizadas.");
   const tipo = tipoConferenciaExcel;
   const origem = tipo === "entradas" ? entradas : saidas;
   const setter = tipo === "entradas" ? setEntradas : setSaidas;
   const norm = v => normalizarTexto(v).trim();
-  const candidatos = r.detalhes.filter(d => d.situacao !== "verde" && (!apenasSelecionados || selecionadosSync.includes(chaveSync(d))));
+  const candidatos = r.detalhes.filter(d => d.situacao !== "verde" && (itemUnico ? chaveSync(d)===chaveSync(itemUnico) : !apenasSelecionados || selecionadosSync.includes(chaveSync(d))));
+  if(tipo==='saidas') {
+    const pares=candidatos.filter(d=>d.excel&&d.sistema&&!motivoBloqueioSync(d,r,true));
+    if(!pares.length)return alert("Selecione registros com correspondência. Use Adicionar às saídas ou Vincular nas linhas sem correspondência.");
+    if(!window.confirm(`Atualizar ${pares.length} saída(s) com Excel e respectivas contas vinculadas? Revise valores, datas e pagamentos antes de confirmar.`))return;
+    const novo=await ajustarSaidaConferencia({acao:'lote',pedidos:pares.map(d=>pedidoConferencia(d,'corrigir'))});
+    if(novo){atualizarCacheConferencia({ultimaSync:[]});executarConferenciaExcel(novo.saidas);}
+    return;
+  }
   const mudancas = [];
   let ignorados = 0;
   for (const d of candidatos) {
@@ -849,7 +888,7 @@ function construirConferenciaIntegrada(tabela, origem, inicio, fim) {
     detalhes.push(...lista);
     resumos.push({id:g.id,nome:g.nome,totalExcel:g.excel.length,totalSistema:g.sistema.length,valorExcel:total(g.excel),valorSistema:total(g.sistema),divergencias:lista.filter(d=>d.situacao!=="verde").length});
   }
-  return {detalhes,resumos,integracaoAntigos:entrada,versaoRecorteAntigos:2,ignoradas:tabela.linhas.filter(e=>!doPeriodo(e)&&!(entrada&&antigoExcel(e))).length,totalExcel:resumos.reduce((s,g)=>s+g.totalExcel,0),totalSistema:resumos.reduce((s,g)=>s+g.totalSistema,0),totais:{excel:resumos.reduce((s,g)=>s+g.valorExcel,0),sistema:resumos.reduce((s,g)=>s+g.valorSistema,0)}};
+  return {versaoConferencia:3,detalhes,resumos,integracaoAntigos:entrada,versaoRecorteAntigos:2,ignoradas:tabela.linhas.filter(e=>!doPeriodo(e)&&!(entrada&&antigoExcel(e))).length,totalExcel:resumos.reduce((s,g)=>s+g.totalExcel,0),totalSistema:resumos.reduce((s,g)=>s+g.totalSistema,0),totais:{excel:resumos.reduce((s,g)=>s+g.valorExcel,0),sistema:resumos.reduce((s,g)=>s+g.valorSistema,0)}};
 }
 function executarConferenciaExcel(origemAtual = null) {
   guardarPosicaoConferencia();
@@ -865,6 +904,7 @@ function executarConferenciaExcel(origemAtual = null) {
     const integrado = construirConferenciaIntegrada(tabela,origem,primeiraData,ultimaData);
     atualizarCacheConferencia({resultado:{...integrado, primeiraData, ultimaData, colunasPresentes:tabela.colunasPresentes, salvoEm:new Date().toISOString() }});
     setSelecionadosSync([]);
+    setVinculosEscolhidos({});
   } catch (erro) {
     posicaoConferenciaRef.current = null;
     alert(erro.message || "Não foi possível conferir a tabela.");
@@ -2722,23 +2762,42 @@ function CardRitmoMes({
                   <div style={{marginTop:6}}>Excel: {g.totalExcel} registros · {moeda.format(g.valorExcel)} | Nexora: {g.totalSistema} registros · {moeda.format(g.valorSistema)}</div>
                   <div style={{marginTop:6,color:g.divergencias?"#fde68a":"#86efac"}}>{g.divergencias?`${g.divergencias} divergência(s) ${g.id==="antigos"?"nos recebimentos antigos — confira os registros abaixo.":"nas entradas do período."}`:"Sem nenhuma divergência neste grupo."}</div>
                 </div>)}
+                {r.versaoConferencia!==3&&<p style={{color:'#fde68a'}}>Clique em Conferir novamente para atualizar nomes equivalentes e as ações de ajuste.</p>}
                 {pendencias.length === 0 && <div style={{padding:"22px 18px",borderRadius:12,border:"1px solid rgba(34,197,94,.3)",background:"rgba(34,197,94,.06)",color:"#bbf7d0",fontWeight:600}}>Nenhuma divergência encontrada nos registros comparados.</div>}
                 {pendencias.map((item,i)=>{
                   const motivo=motivoBloqueioSync(item,r);
                   const bloqueioManual=motivoBloqueioSync(item,r,true);
                   const cor=item.situacao==="vermelho"?"#ef4444":"#eab308";
                   const registro=item.excel||item.sistema||{};
-                  return <div key={i} style={{padding:"15px 17px",borderRadius:12,border:"1px solid rgba(148,163,184,.2)",borderLeft:`4px solid ${cor}`,background:"rgba(15,23,42,.72)"}}>
-                    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
-                      <strong style={{color:"#f1f5f9",fontSize:14}}>{item.grupoNome ? `[${item.grupoNome}] ` : ""}{item.titulo||`${dataBR(registro.data)} · ${registro.placa||registro.cliente||registro.conta||registro.tipoSaida||"Registro"} · ${moeda.format(registro.valor||0)}`}</strong>
-                      <span style={{color:cor,fontWeight:700,fontSize:11,letterSpacing:0.5}}>{item.situacao==="vermelho"?"FINANCEIRO / AUSENTE":"CADASTRAL"}</span>
-                    </div>
-                    {podeOperarSistema && tipoConferenciaExcel === "entradas" && item.sistema?.id != null && <button type="button" style={{...styles.botaoDashboard,marginTop:8}} onClick={()=>{
-                      const atual = entradas.find(x => x.id === item.sistema.id);
+                  return <details key={chaveSync(item)} className="nx-conferencia-linha" style={{borderLeftColor:cor}}>
+                    <summary>
+                      <span className="nx-conferencia-grupo">{item.grupoNome||"Período"}</span>
+                      <strong>{registro.conta||registro.placa||registro.cliente||"Registro"}</strong>
+                      <span>{dataBR(registro.data)}</span>
+                      <strong>{moeda.format(Number(registro.valor||0))}</strong>
+                      <span className="nx-conferencia-sinal" style={{color:cor}}>{item.excel&&item.sistema?(item.diferencas?.map(d=>d.nome).join(', ')||'Conferido'):item.excel?'Só no Excel':'Só no Nexora'}</span>
+                      <span className="nx-conferencia-comandos">
+                        {podeOperarSistema&&tipoConferenciaExcel==='saidas'&&item.excel&&(!bloqueioManual||!item.sistema)&&<button type="button" disabled={operandoConferencia||r.versaoConferencia!==3} onClick={e=>{e.preventDefault();e.stopPropagation();aplicarSaidaExcel(item,item.sistema?'corrigir':'adicionar');}}>{item.sistema?'Usar Excel':'Adicionar às saídas'}</button>}
+                        {podeOperarSistema&&tipoConferenciaExcel==='entradas'&&item.excel&&item.sistema&&!bloqueioManual&&<button type="button" disabled={r.versaoConferencia!==3} onClick={e=>{e.preventDefault();e.stopPropagation();sincronizarExcel(true,item);}}>Usar Excel</button>}
+                        <span>Ver diferenças ▾</span>
+                      </span>
+                    </summary>
+                    <div className="nx-conferencia-detalhes">
+                    {tipoConferenciaExcel==='saidas'&&item.excel&&!item.sistema&&<div className="nx-conferencia-vincular">
+                      <label>Já existe com outro nome? Vincule antes de adicionar:
+                        <select value={vinculosEscolhidos[chaveSync(item)]||''} onChange={e=>setVinculosEscolhidos(v=>({...v,[chaveSync(item)]:e.target.value}))}>
+                          <option value="">Escolher saída existente</option>
+                          {r.detalhes.filter(d=>!d.excel&&d.sistema).map(d=><option key={d.sistema.id} value={String(d.sistema.id)}>{d.sistema.conta} · {dataBR(d.sistema.data)} · {moeda.format(d.sistema.valor)}</option>)}
+                        </select>
+                      </label>
+                      <button type="button" disabled={!vinculosEscolhidos[chaveSync(item)]} onClick={()=>vincularSaidaExcel(item,vinculosEscolhidos[chaveSync(item)])}>Vincular para comparar</button>
+                    </div>}
+                    {podeOperarSistema && item.sistema?.id != null && <button type="button" style={{...styles.botaoDashboard,marginTop:8}} onClick={()=>{
+                      const atual = (tipoConferenciaExcel === "entradas"?entradas:saidas).find(x => x.id === item.sistema.id);
                       if (!atual) return alert("Registro não localizado. Refaça a conferência.");
                       try { sessionStorage.setItem(`nexora:retorno-conferencia:${empresaId}:${usuario?.uid || usuario?.email || ""}`, "1"); } catch {}
-                      editar("entrada", atual);
-                      setAba("Entradas");
+                      editar(tipoConferenciaExcel === "entradas"?"entrada":"saida", atual);
+                      setAba(tipoConferenciaExcel === "entradas"?"Entradas":"Saídas");
                     }}>Editar registro</button>}
                     {motivo && <div style={{color:"#fbbf24",marginTop:8}}>{bloqueioManual ? bloqueioManual : `Requer sua seleção e conferência: ${motivo}`}</div>}
                     {podeOperarSistema && !bloqueioManual && item.excel && item.sistema && <label style={{display:"block",marginTop:8}}><input type="checkbox" checked={selecionadosSync.includes(chaveSync(item))} onChange={e=>setSelecionadosSync(old=>e.target.checked?[...old,chaveSync(item)]:old.filter(k=>k!==chaveSync(item)))}/> {motivo ? "Conferi: esta linha do Excel corresponde ao registro Nexora exibido. Selecionar para sincronizar." : "Selecionar para sincronizar"}</label>}
@@ -2768,7 +2827,8 @@ function CardRitmoMes({
                         </table>
                       </div>);
                     })()}
-                  </div>;
+                    </div>
+                  </details>;
                 })}
               </div>;
             })()}
@@ -2786,7 +2846,7 @@ function CardRitmoMes({
         <div style={{maxWidth:1250,margin:"0 auto 22px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:16,flexWrap:"wrap"}}>
           <div>
             <h1 style={{color:"#f8fafc",fontSize:27,margin:"0 0 5px"}}>Conferência de Excel</h1>
-            <p style={{color:"#94a3b8",margin:0}}>Entradas e saídas · apenas divergências · nenhuma alteração nos lançamentos</p>
+            <p style={{color:"#94a3b8",margin:0}}>Entradas e saídas · divergências e ajustes com confirmação</p>
           </div>
           <button type="button" style={{...styles.botaoDashboard,background:"#334155"}} onClick={()=>setTelaConferenciaExcel(false)}>Voltar ao Dashboard</button>
         </div>
