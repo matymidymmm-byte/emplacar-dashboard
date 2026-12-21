@@ -90,6 +90,7 @@ salvarFimPeriodo,
     contas,
     recorrencias = [],
     ajustarSaidaConferencia,
+    importarEntradaExcelConferencia,
     operandoConferencia = false,
 
     dataRecebimentoEntrada,
@@ -766,6 +767,16 @@ async function aplicarSaidaExcel(item,acao) {
  if(!window.confirm(acao==='adicionar'?`Adicionar saída de ${e.conta}, ${moeda.format(e.valor)}, em ${dataBR(e.data)}? Confira se não corresponde a uma saída existente com outro nome.`:`Usar os dados do Excel para ${n.conta}?\nData: ${n.data} → ${e.data}\nValor: ${moeda.format(n.valor)} → ${moeda.format(e.valor)}\nPagamento: ${n.formaPagamento} → ${e.formaPagamento}\nA conta a pagar vinculada, se houver, será atualizada junto.`))return;
  const novo=await ajustarSaidaConferencia(pedidoConferencia(item,acao));
  if(novo){atualizarCacheConferencia({ultimaSync:[]});executarConferenciaExcel(novo.saidas);}
+}
+async function adicionarEntradaExcel(item) {
+ const r=resultadoConferenciaExcel;
+ if(!podeOperarSistema||operandoConferencia)return;
+ if(!r||r.versaoConferencia!==3||r.primeiraData!==inicioMes||r.ultimaData!==fimMes)return alert("Refaça a conferência no período atual antes de importar.");
+ const e=item.excel;
+ const cartao=/DEBITO|CREDITO/.test(normalizarTexto(e.formaPagamento));
+ if(!window.confirm(`Importar esta entrada?\nCliente: ${e.cliente}\nPlaca: ${e.placa}\nData: ${dataBR(e.data)}\nValor: ${moeda.format(e.valor)}\nStatus: ${e.status||'Pendente'}\nPagamento: ${e.formaPagamento}${cartao?'\nO repasse da maquininha ficará a receber; confirme o depósito na área de cartões.':''}`))return;
+ const novo=await importarEntradaExcelConferencia({excel:e,id:crypto.randomUUID(),operacaoId:crypto.randomUUID(),clienteId:crypto.randomUUID()});
+ if(novo){atualizarCacheConferencia({ultimaSync:[]});executarConferenciaExcel(novo.entradas);}
 }
 function vincularSaidaExcel(item,id) {
  const r=resultadoConferenciaExcel,n=r.detalhes.find(d=>!d.excel&&String(d.sistema?.id)===String(id))?.sistema;
@@ -2779,6 +2790,7 @@ function CardRitmoMes({
                       <span className="nx-conferencia-comandos">
                         {podeOperarSistema&&tipoConferenciaExcel==='saidas'&&item.excel&&(!bloqueioManual||!item.sistema)&&<button type="button" disabled={operandoConferencia||r.versaoConferencia!==3} onClick={e=>{e.preventDefault();e.stopPropagation();aplicarSaidaExcel(item,item.sistema?'corrigir':'adicionar');}}>{item.sistema?'Usar Excel':'Adicionar às saídas'}</button>}
                         {podeOperarSistema&&tipoConferenciaExcel==='entradas'&&item.excel&&item.sistema&&!bloqueioManual&&<button type="button" disabled={r.versaoConferencia!==3} onClick={e=>{e.preventDefault();e.stopPropagation();sincronizarExcel(true,item);}}>Usar Excel</button>}
+                        {podeOperarSistema&&tipoConferenciaExcel==='entradas'&&item.excel&&!item.sistema&&<button type="button" disabled={operandoConferencia||r.versaoConferencia!==3} onClick={e=>{e.preventDefault();e.stopPropagation();adicionarEntradaExcel(item);}}>Importar entrada</button>}
                         <span>Ver diferenças ▾</span>
                       </span>
                     </summary>

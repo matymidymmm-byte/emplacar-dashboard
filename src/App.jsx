@@ -1,3 +1,4 @@
+import {importarEntradaConferencia} from './services/importarEntradaConferencia.js';
 import {corrigirSaidaConferencia} from './services/conferenciaFinanceira.js';
 import {receberCartao, desfazerCartao, ocultarHistoricoCartao, assinaturaCartao} from './services/recebimentosCartao.js';
 import {aplicarPagamentoRelacao, desfazerPagamentoRelacao, removerHistoricoRelacao} from './services/pagamentosRelacoes.js';
@@ -330,6 +331,7 @@ function Sistema({ usuario, acesso, trocarEmpresaSuperadmin }) {
 
   const timerLiberacaoRef = useRef(null);
   const dadosRecebidosRef = useRef({});
+  const revisaoEntradasAplicadaRef = useRef(-1);
   const gravacoesPendentesRef = useRef(new Map());
   const gravacaoEmCursoRef = useRef(false);
   const timerGravacaoRef = useRef(null);
@@ -465,12 +467,14 @@ function Sistema({ usuario, acesso, trocarEmpresaSuperadmin }) {
 
   useEffect(() => {
     const cancelar = observarSistema(docSistema, async (snapshot) => {
+      if(snapshot.exists()&&Number(snapshot.data().entradasRevisaoV1||0)<revisaoEntradasAplicadaRef.current)return;
       clearTimeout(timerLiberacaoRef.current);
       podeSalvarRef.current = false;
 
       if (snapshot.exists()) {
         const dados = snapshot.data();
         dadosRecebidosRef.current = dados;
+        revisaoEntradasAplicadaRef.current=Number(dados.entradasRevisaoV1||0);
         const logoutObrigatorioEm = dados.logoutObrigatorioEm || "";
 
 const sessaoIniciadaEm =
@@ -1944,11 +1948,29 @@ function montarPrecosServicosCliente(cliente) {
     }
     operacaoRelacaoRef.current=true;setOperandoRelacao(true);
     try {
-      await transformarSistema(docSistema,transformar);
+      const confirmado=await transformarSistema(docSistema,transformar);
+      if(ativoGravacaoRef.current&&confirmado&&Number(confirmado.dados.entradasRevisaoV1||0)>=revisaoEntradasAplicadaRef.current){
+        // Publica somente dados confirmados; não dispara uma segunda gravação.
+        dadosRecebidosRef.current={...dadosRecebidosRef.current,...confirmado.dados};
+        revisaoEntradasAplicadaRef.current=Number(confirmado.dados.entradasRevisaoV1||0);
+        const setters={entradas:setEntradas,saidas:setSaidas,contas:setContas,clientes:setClientes,historicoRelacoes:setHistoricoRelacoes};
+        for(const campo of confirmado.campos){
+          if(setters[campo]&&!gravacoesPendentesRef.current.has(campo))setters[campo](confirmado.dados[campo]);
+        }
+      }
       registrarAlteracao(auditoria);
       return true;
     } catch(e){console.error(e);alert(e.message||"Não foi possível salvar. Verifique a conexão e tente novamente.");return false;}
     finally {operacaoRelacaoRef.current=false;setOperandoRelacao(false);}
+  }
+  async function importarEntradaExcelConferencia(pedido) {
+    let entradasAtualizadas;
+    const ok=await executarOperacaoRelacao(dados=>{
+      const atualizacao=importarEntradaConferencia(dados,pedido);
+      entradasAtualizadas=atualizacao.entradas||dados.entradas;
+      return atualizacao;
+    },{tipo:"Importação",modulo:"Entradas",descricao:"Entrada adicionada pela conferência Excel",itemId:pedido.id,valorNovo:pedido.excel});
+    return ok?{entradas:entradasAtualizadas}:null;
   }
   async function ajustarSaidaConferencia(pedido) {
     let atualizado;
@@ -2675,6 +2697,7 @@ valeEmAbertoTotal,
 }
 
   const propsGlobais = {
+    importarEntradaExcelConferencia,
     ajustarSaidaConferencia,
     operandoConferencia: operandoRelacao,
     empresaId,

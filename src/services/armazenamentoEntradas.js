@@ -1,5 +1,6 @@
 import { doc, runTransaction, onSnapshot, setDoc, deleteField } from 'firebase/firestore';
 const CAMPO = 'entradasPartesV1';
+const REVISAO = 'entradasRevisaoV1';
 const parte = (ref, i) => doc(ref, 'entradasPartes', String(i));
 export function dividirEntradas(lista) {
   const partes = []; let atual = [], tamanho = 0;
@@ -22,7 +23,7 @@ export async function salvarSistema(ref, dados, opcoes) {
     const anterior = snap.data()?.[CAMPO] || 0;
     for (let i = 0; i < partes.length; i++) tx.set(parte(ref,i), { registros: partes[i] });
     for (let i = partes.length; i < anterior; i++) tx.delete(parte(ref,i));
-    tx.set(ref, {...resto, [CAMPO]: partes.length, entradas: deleteField()}, {merge:true});
+    tx.set(ref, {...resto, [CAMPO]: partes.length, [REVISAO]:Number(snap.data()?.[REVISAO]||0)+1, entradas: deleteField()}, {merge:true});
   });
 }
 export function observarSistema(ref, callback, erro = console.error) {
@@ -61,7 +62,10 @@ export async function transformarSistema(ref, transformar) {
    for(let i=0;i<novas.length;i++)tx.set(parte(ref,i),{registros:novas[i]});
    for(let i=novas.length;i<n;i++)tx.delete(parte(ref,i));
    const {entradas:_,...resto}=mudancas;
-   tx.set(ref,{...resto,[CAMPO]:novas.length,entradas:deleteField()},{merge:true});
+   const revisao=Number(raiz[REVISAO]||0)+1;
+   tx.set(ref,{...resto,[CAMPO]:novas.length,[REVISAO]:revisao,entradas:deleteField()},{merge:true});
+   return {dados:{...raiz,...mudancas,[CAMPO]:novas.length,[REVISAO]:revisao},campos:Object.keys(mudancas)};
   }else if(Object.keys(mudancas).length)tx.set(ref,mudancas,{merge:true});
+  return {dados:{...raiz,entradas,...mudancas},campos:Object.keys(mudancas)};
  });
 }
