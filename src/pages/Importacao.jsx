@@ -1,3 +1,4 @@
+import "./ImportacaoResultado.css";
 import Card from "../components/Card.jsx";
 import styles from "../styles/styles.js";
 
@@ -556,7 +557,7 @@ const loteImportacaoId = `lote-${Date.now()}-${Math.random().toString(36).slice(
 )}
 
       {resultadoImportacao && (
-        <p style={styles.resultado}>
+        <p className="nx-importacao-resultado" role="status" aria-live="polite">
           {resultadoImportacao}
         </p>
       )}
