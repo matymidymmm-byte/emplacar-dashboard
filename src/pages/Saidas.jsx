@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Card from "../components/Card.jsx";
 import Campo from "../components/Campo.jsx";
 import Select from "../components/Select.jsx";
-import Tabela from "../components/Tabela.jsx";
+import Tabela, { filtrarLinhas } from "../components/Tabela.jsx";
 import Acoes from "../components/Acoes.jsx";
 
 import styles from "../styles/styles.js";
@@ -25,9 +25,9 @@ export default function Saidas({
   fimMes,
   importacao,
 }) {
-  function exportarTodasSaidas() {
-    if(!saidas.length){alert("Nenhuma saída para exportar.");return;}
-    const linhas=saidas.map(s=>({
+  function exportarSaidas(registros, nomeArquivo) {
+    if(!registros.length){alert("Nenhuma saída para exportar.");return;}
+    const linhas=registros.map(s=>({
       "DIA SAÍDA":dataBR(s.data),
       "FORMA DE PAGAMENTO SAÍDA":s.formaPagamento||"",
       "CENTRO DE CUSTO":s.categoria||"",
@@ -41,13 +41,13 @@ export default function Saidas({
     ws['!cols']=[{wch:14},{wch:27},{wch:24},{wch:25},{wch:40},{wch:18},{wch:55},{wch:16}];
     for(let i=1;i<=linhas.length;i++){if(ws[`F${i+1}`])ws[`F${i+1}`].z='"R$" #,##0.00';}
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Saídas");
-    XLSX.writeFile(wb,"saidas-todas.xlsx");
+    XLSX.writeFile(wb,nomeArquivo);
   }
   const [painel, setPainel] = useState("inicio");
   const formRef = useRef(null);
   const scrollAnteriorRef = useRef(0);
   const [modoVisualizacao, setModoVisualizacao] = useState("periodo");
-  const [dadosFiltrados, setDadosFiltrados] = useState([]);
+  const [filtrosTabela, setFiltrosTabela] = useState({});
   const [observacaoAberta, setObservacaoAberta] = useState(null);
   const [formularioLocal, setFormularioLocal] = useState(() => ({
   ...saidaForm,
@@ -181,22 +181,14 @@ useEffect(() => {
   });
 }, [saidasVisiveis]);
 
-  const dadosParaResumo =
-    dadosFiltrados.length > 0 ? dadosFiltrados : saidasOrdenadas;
-
-  const totalFiltrado = dadosParaResumo.reduce((soma, linha) => {
-    if (!Array.isArray(linha)) {
-      return soma + Number(linha.valor || 0);
-    }
-
-    const valorTexto = String(linha?.[5] || "")
-      .replace("R$", "")
-      .replace(/\s/g, "")
-      .replace(/\./g, "")
-      .replace(",", ".");
-
-    return soma + (Number(valorTexto) || 0);
-  }, 0);
+  const linhasParaFiltro = saidasOrdenadas.map((saida) => [
+    dataBR(saida.data), saida.formaPagamento, saida.categoria || "Outros",
+    saida.tipoSaida, saida.conta, moeda.format(Number(saida.valor || 0)),
+    destinoDinheiro(saida.formaPagamento), {}, {},
+  ]);
+  const linhasVisiveis = new Set(filtrarLinhas(linhasParaFiltro, filtrosTabela));
+  const dadosParaResumo = saidasOrdenadas.filter((_, index) => linhasVisiveis.has(linhasParaFiltro[index]));
+  const totalFiltrado = dadosParaResumo.reduce((soma, saida) => soma + Number(saida.valor || 0), 0);
 
   const mediaFiltrada =
     dadosParaResumo.length > 0 ? totalFiltrado / dadosParaResumo.length : 0;
@@ -437,11 +429,17 @@ useEffect(() => {
       </div>
       <div><Card titulo="Saídas cadastradas">
         <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:14}}>
-          <button type="button" style={styles.botao} disabled={!saidas.length} onClick={exportarTodasSaidas}>Exportar todas as saídas ({saidas.length.toLocaleString('pt-BR')})</button>
-          <span style={{fontSize:12}}>Inclui todo o histórico, independentemente do período ou dos filtros da tabela.</span>
+          <button type="button" style={styles.botao} disabled={!dadosParaResumo.length} onClick={() => exportarSaidas(dadosParaResumo, "saidas-filtradas.xlsx")}>
+            Exportar saídas filtradas ({dadosParaResumo.length.toLocaleString("pt-BR")})
+          </button>
+          <button type="button" style={styles.botaoCinza} disabled={!saidas.length} onClick={() => exportarSaidas(saidas, "saidas-todas.xlsx")}>
+            Exportar todas as saídas ({saidas.length.toLocaleString("pt-BR")})
+          </button>
+          <span style={{fontSize:12}}>Filtradas: somente as linhas da tabela. Todas: histórico completo.</span>
         </div>
           <Tabela
-            aoFiltrar={setDadosFiltrados}
+            filtros={filtrosTabela}
+            aoMudarFiltros={setFiltrosTabela}
             colunas={[
               "Dia saída",
               "Pagamento",

@@ -2,34 +2,24 @@ import { useEffect, useMemo, useState } from "react";
 
 import styles from "../styles/styles.js";
 
-export default function Tabela({ colunas, dados, aoFiltrar, alinhamentos = [] }) {
-  const [filtros, setFiltros] = useState({});
+export function filtrarLinhas(dados, filtros) {
+  return dados.filter((linha) => linha.every((celula, index) => {
+    const filtro = filtros[index] || "";
+    if (!filtro || (typeof celula === "object" && celula !== null)) return true;
+    return String(celula || "").toLowerCase().includes(filtro.toLowerCase());
+  }));
+}
+
+export default function Tabela({ colunas, dados, aoFiltrar, alinhamentos = [], filtros: filtrosControlados, aoMudarFiltros }) {
+  const [filtrosLocais, setFiltrosLocais] = useState({});
+  const filtros = filtrosControlados ?? filtrosLocais;
+  const setFiltros = aoMudarFiltros ?? setFiltrosLocais;
 
   function ehComponenteReact(celula) {
     return typeof celula === "object" && celula !== null;
   }
 
-  function textoFiltro(celula) {
-    if (ehComponenteReact(celula)) return "";
-
-    return String(celula || "").toLowerCase();
-  }
-
-  const dadosFiltrados = useMemo(() => {
-    return dados.filter((linha) =>
-      linha.every((celula, index) => {
-        const filtro = filtros[index] || "";
-
-        if (!filtro) return true;
-
-        if (ehComponenteReact(celula)) {
-          return true;
-        }
-
-        return textoFiltro(celula).includes(filtro.toLowerCase());
-      })
-    );
-  }, [dados, filtros]);
+  const dadosFiltrados = useMemo(() => filtrarLinhas(dados, filtros), [dados, filtros]);
 
   useEffect(() => {
   if (!aoFiltrar) return;
