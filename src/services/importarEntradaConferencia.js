@@ -1,3 +1,4 @@
+import {normalizarStatusPagamento} from './statusPagamento.js';
 const normal=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toUpperCase();
 const codigo=v=>normal(v).replace(/[^A-Z0-9]/g,'');
 const dataValida=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T12:00:00Z'))&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;
@@ -5,9 +6,8 @@ export function importarEntradaConferencia(dados,p) {
  const e=p.excel,lista=dados.entradas||[];
  if(lista.some(x=>String(x.id)===String(p.id)||x.origemConferenciaExcel===p.operacaoId))return {};
  if(!e||!dataValida(e.data)||!e.cliente?.trim()||!e.produto?.trim()||!Number.isFinite(e.valor)||e.valor<0)throw Error('Confira data, cliente, serviço e valor do Excel.');
- const statusNome=normal(e.status);
- const status=['PAGO','QUITADO','RECEBIDO'].includes(statusNome)?'Pago':['PENDENTE','ABERTO','EM ABERTO','FATURADO',''].includes(statusNome)?'Pendente':statusNome==='ATRASADO'?'Atrasado':'';
- if(!status)throw Error('Status de pagamento do Excel não reconhecido.');
+ const status=normalizarStatusPagamento(e.status);
+ if(!['Pago','Pendente','Atrasado'].includes(status))throw Error('Status de pagamento do Excel não reconhecido.');
  const f=normal(e.formaPagamento);
  const forma=['Pix','Dinheiro','Débito','Crédito','Banco','Caixa','Depósito','Cheque','Nota / Faturado'].find(x=>normal(x)===f)||(['NOTA','FATURADO','NOTA/FATURADO'].includes(f)?'Nota / Faturado':'');
  if(!forma)throw Error('Informe uma forma de pagamento reconhecida no Excel.');

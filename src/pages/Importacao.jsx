@@ -1,3 +1,4 @@
+import {normalizarStatusPagamento} from '../services/statusPagamento.js';
 import "./ImportacaoResultado.css";
 import Card from "../components/Card.jsx";
 import styles from "../styles/styles.js";
@@ -119,14 +120,7 @@ export default function Importacao(props) {
   }
 
   function statusPadrao(valor) {
-    const v = normalizar(valor);
-
-    if (v.includes("NAO PAGO") || v.includes("NAO QUITADO")) return "Pendente";
-    if (v === "PAGO" || v === "PAGA" || v.includes("EM DIA")) return "Pago";
-    if (v.includes("ATRASADO")) return "Atrasado";
-    if (v.includes("PENDENTE") || v.includes("ABERTO")) return "Pendente";
-
-    return valor || "Pendente";
+    return normalizarStatusPagamento(valor);
   }
 
   function formatarData(data) {

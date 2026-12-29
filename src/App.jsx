@@ -1,3 +1,4 @@
+import {normalizarStatusPagamento,statusAReceber,padronizarStatusAReceber} from './services/statusPagamento.js';
 import {importarEntradaConferencia} from './services/importarEntradaConferencia.js';
 import {corrigirSaidaConferencia} from './services/conferenciaFinanceira.js';
 import {receberCartao, desfazerCartao, ocultarHistoricoCartao, assinaturaCartao} from './services/recebimentosCartao.js';
@@ -1646,6 +1647,7 @@ function listarRecebimentosAntigosDoPeriodo(inicio, fim) {
   }
 
   function salvarEntrada(formulario = entradaForm) {
+  formulario={...formulario,status:normalizarStatusPagamento(formulario.status)};
   const estaEditando =
     editando.tipo === "entrada" &&
     editando.id !== null &&
@@ -1963,6 +1965,27 @@ function montarPrecosServicosCliente(cliente) {
     } catch(e){console.error(e);alert(e.message||"Não foi possível salvar. Verifique a conexão e tente novamente.");return false;}
     finally {operacaoRelacaoRef.current=false;setOperandoRelacao(false);}
   }
+  const normalizacaoStatusRef=useRef(false);
+  const normalizacaoTentadaRef=useRef('');
+  useEffect(()=>{
+    if(!nuvemCarregada||!podeOperarSistema)return;
+    const alvos=[...entradas,...contas].filter(e=>statusAReceber(e.status));
+    if(!alvos.length)return;
+    const assinatura=JSON.stringify(alvos.map(e=>[e.id,e.status]));
+    if(normalizacaoTentadaRef.current===assinatura)return;
+    let cancelado=false,timer;
+    async function tentar(){
+      if(cancelado)return;
+      if(normalizacaoStatusRef.current||operacaoRelacaoRef.current||gravacaoEmCursoRef.current||gravacoesPendentesRef.current.size){timer=setTimeout(tentar,250);return;}
+      normalizacaoStatusRef.current=true;
+      normalizacaoTentadaRef.current=assinatura;
+      try{await executarOperacaoRelacao(padronizarStatusAReceber,{tipo:'Padronização',modulo:'Entradas',descricao:'Status A RECEBER padronizado para Pendente, sem alterar valores ou datas',valorNovo:`${alvos.length} registros`});}
+      finally{normalizacaoStatusRef.current=false;}
+    }
+    timer=setTimeout(tentar,800);
+    return ()=>{cancelado=true;clearTimeout(timer);};
+  },[nuvemCarregada,podeOperarSistema,entradas,contas]);
+
   async function importarEntradaExcelConferencia(pedido) {
     let entradasAtualizadas;
     const ok=await executarOperacaoRelacao(dados=>{

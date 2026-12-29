@@ -1,3 +1,4 @@
+import {normalizarStatusPagamento} from '../services/statusPagamento.js';
 export const camposRecebidos = {
   data:'Data do serviço',tipo:'Tipo',cliente:'Cliente',produto:'Serviço',placa:'Placa',renavan:'Renavan',processo:'Processo',proprietario:'Proprietário',cpf:'CPF',chassi:'Chassi',valor:'Valor',status:'Status',formaPagamento:'Pago via',diaPago:'Recebido em',categoriaPlaca:'Categoria',observacao:'Observação'
 };
@@ -36,7 +37,7 @@ function equivalente(k,v) {
  if(k==='valor')return Math.round(Number(v||0)*100);
  if(['cpf','placa','processo','renavan','chassi'].includes(k))return cab(v);
  const n=norm(v);
- if(k==='status'){if(['PAGO','RECEBIDO','QUITADO'].includes(n))return 'PAGO';if(['PENDENTE','ABERTO','EM ABERTO','FATURADO'].includes(n))return 'PENDENTE';}
+ if(k==='status')return normalizarStatusPagamento(v);
  if(k==='formaPagamento'&&['NOTA','FATURADO','NOTA / FATURADO'].includes(n))return 'FATURADO';
  return n;
 }

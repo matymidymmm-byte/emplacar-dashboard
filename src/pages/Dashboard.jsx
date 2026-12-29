@@ -1,3 +1,4 @@
+import {normalizarStatusPagamento} from '../services/statusPagamento.js';
 import {compararSaidasFinanceiras, compararParSaida, mesmoCampoConferencia} from '../services/conferenciaFinanceira.js';
 import './ConferenciaCompacta.css';
 import {assinaturaCartao} from '../services/recebimentosCartao.js';
@@ -443,7 +444,7 @@ function compararRegistrosConferencia(linhasExcel, registrosSistema, colunasPres
     if (chave === "valor") return Math.abs(Number(a || 0) - Number(b || 0)) < 0.009;
     if (["cpf", "renavan"].includes(chave)) return soDigitos(a) === soDigitos(b);
     if (chave === "status") {
-      const status = (v) => { const t = normal(v); return t.includes("PAGO") || t.includes("RECEBIDO") || t.includes("QUITADO") ? "PAGO" : t.includes("ABERTO") || t.includes("PENDENTE") || t.includes("FATURADO") ? "PENDENTE" : t; };
+      const status = (v) => normalizarStatusPagamento(v);
       return status(a) === status(b);
     }
     if (chave === "formaPagamento") {
@@ -494,18 +495,10 @@ function compararRegistrosConferencia(linhasExcel, registrosSistema, colunasPres
 }
 
 function statusConferencia(status, diaPago = "") {
-  const texto = normalizarTexto(status);
-
-  if (
-    diaPago ||
-    texto.includes("PAGO") ||
-    texto.includes("RECEBIDO") ||
-    texto.includes("QUITADO")
-  ) {
-    return "Pago";
-  }
-
-  return "Pendente";
+  const canonico=normalizarStatusPagamento(status,'');
+  if(canonico==='Pendente'||canonico==='Atrasado')return 'Pendente';
+  if(canonico==='Pago'||(!canonico&&diaPago))return 'Pago';
+  return 'Pendente';
 }
 
 function destinoConferencia(formaPagamento, status, diaPago = "") {
@@ -842,7 +835,7 @@ async function sincronizarExcel(apenasSelecionados = false, itemUnico = null) {
       const k = dif.chave;
       if (!k || !r.colunasPresentes.includes(k) || !Object.prototype.hasOwnProperty.call(e,k)) { valido=false; break; }
       let v = e[k];
-      if (k === "status") { const t=norm(v); if (["PAGO","RECEBIDO","QUITADO"].includes(t)) v="Pago"; else if (["PENDENTE","EM ABERTO","ABERTO","FATURADO"].includes(t)) v="Pendente"; else { valido=false; break; } }
+      if (k === "status") { v=normalizarStatusPagamento(v); if(!["Pago","Pendente","Atrasado"].includes(v)){valido=false;break;} }
       if (k === "formaPagamento") { const opcoes = tipo === "entradas" ? formasPagamento : ["Banco","Caixa",...formasPagamento]; const t=norm(v); v=opcoes.find(x=>norm(x)===t) || (tipo === "entradas" && ["NOTA","FATURADO"].includes(t) ? "Nota / Faturado" : ""); if (!v) { valido=false; break; } }
       if ((k === "data" || k === "diaPago") && v && !dataValida(v)) { valido=false; break; }
       if (k === "valor" && (!Number.isFinite(v) || v < 0)) { valido=false; break; }

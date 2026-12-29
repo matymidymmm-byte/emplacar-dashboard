@@ -1,3 +1,4 @@
+import {normalizarStatusPagamento} from './statusPagamento.js';
 export const normalizarConferencia=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim().replace(/\s+/g,' ');
 const chave=v=>normalizarConferencia(v).replace(/[^A-Z0-9]/g,'');
 const grupos=[['COPEL','LUZ','ENERGIA','COPEL ENERGIA'],['AGUA','SAAE','SAE','SAAE AGUA'],['EXATUS','EXATUS CONTABILIDADE','EXATAS CONTABILIDADE'],['TECHCENTER INFORMATICA','TECH CENTER INFORMATICA','IMPRESSORA','ALUGUEL DA IMPRESSORA']];
@@ -17,7 +18,7 @@ export function mesmoCampoConferencia(k,a,b,recorrencias=[]) {
  if(k==='conta')return nomeContaConferencia(a,recorrencias)===nomeContaConferencia(b,recorrencias);
  if(k==='valor')return Number.isFinite(Number(a))&&Number.isFinite(Number(b))&&Math.round(Number(a)*100)===Math.round(Number(b)*100);
  if(k==='tipoSaida'){const canon=v=>chave(v).replace(/^CONTASAPAGAR$/,'CONTAAPAGAR');return canon(a)===canon(b);}
- if(k==='status'){const canon=v=>{const n=normalizarConferencia(v);return ['PAGO','QUITADO','RECEBIDO'].includes(n)?'PAGO':['EM ABERTO','ABERTO','PENDENTE','FATURADO'].includes(n)?'PENDENTE':n;};return canon(a)===canon(b);}
+ if(k==='status')return normalizarStatusPagamento(a)===normalizarStatusPagamento(b);
  return normalizarConferencia(a)===normalizarConferencia(b);
 }
 export function compararParSaida(excel,sistema,colunas,recorrencias=[],moeda) {
@@ -45,7 +46,7 @@ export function corrigirSaidaConferencia(dados,p) {
  const valores=Object.fromEntries(campos.filter(k=>p.colunas.includes(k)&&Object.hasOwn(p.excel,k)).map(k=>[k,p.excel[k]]));
  const pagamentos=['Banco','Caixa','Pix','Dinheiro','Cheque','Débito','Crédito','Depósito'];
  if(Object.hasOwn(valores,'formaPagamento')){const f=pagamentos.find(v=>normalizarConferencia(v)===normalizarConferencia(valores.formaPagamento));if(!f)throw Error('Forma de pagamento do Excel não reconhecida.');valores.formaPagamento=f;}
- if(Object.hasOwn(valores,'status')){const st=normalizarConferencia(valores.status);if(!['PAGO','QUITADO','RECEBIDO'].includes(st))throw Error('Uma saída representa dinheiro já gasto. Para desfazer o pagamento, use a conta de origem.');valores.status='Pago';}
+ if(Object.hasOwn(valores,'status')){const st=normalizarStatusPagamento(valores.status);if(st!=='Pago')throw Error('Uma saída representa dinheiro já gasto. Para desfazer o pagamento, use a conta de origem.');valores.status='Pago';}
  if(p.acao==='adicionar'){
   if(saidas.some(s=>['data','conta','valor','formaPagamento'].every(k=>mesmoCampoConferencia(k,s[k],p.excel[k],dados.recorrencias||[]))))throw Error('Já existe uma saída equivalente. Refaça a conferência antes de adicionar.');
   return {saidas:[{...valores,id:p.id,status:'Pago',categoria:valores.categoria||'Outros',tipoSaida:valores.tipoSaida||'Operacional',origemConferenciaExcel:p.operacaoId},...saidas]};
