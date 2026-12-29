@@ -408,6 +408,7 @@ export default function Entradas({
       <Card titulo="Entradas cadastradas">
         <TabelaEntradas
           mostrarFerramentas={painel==="ferramentas"}
+          escopoExportacao={modoVisualizacao}
           entradas={entradasVisiveis}
           setEntradas={setEntradas}
           registrarAlteracao={registrarAlteracao}

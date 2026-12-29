@@ -5,6 +5,7 @@ import styles from "../styles/styles.js";
 export default function TabelaEntradas({
   entradas,
   mostrarFerramentas = true,
+  escopoExportacao = "periodo",
   setEntradas,
   moeda,
   editar,
@@ -144,6 +145,8 @@ export default function TabelaEntradas({
   setSelecionados([]);
 }
 
+  const temFiltrosExportacao=Object.values(filtros).some(v=>String(v??'').trim()!=='');
+  const tituloExportacao=temFiltrosExportacao?'Exportar entradas filtradas':escopoExportacao==='todos'?'Exportar todas as entradas':'Exportar entradas do período';
   function exportarEntradasFiltradas() {
     if (entradasFiltradas.length === 0) {
       alert("Nenhuma entrada filtrada para exportar.");
@@ -173,7 +176,7 @@ export default function TabelaEntradas({
     const arquivo = XLSX.utils.book_new();
 
     XLSX.utils.book_append_sheet(arquivo, planilha, "Entradas");
-    XLSX.writeFile(arquivo, "entradas-filtradas.xlsx");
+    XLSX.writeFile(arquivo, temFiltrosExportacao?"entradas-filtradas.xlsx":escopoExportacao==="todos"?"entradas-todas.xlsx":"entradas-periodo.xlsx");
   }
 
   function baixarSelecionados(filtrados = false) {
@@ -375,7 +378,7 @@ OBSERVAÇÃO: ${item.observacao || ""}`,
         <button style={styles.botao} onClick={()=>baixarSelecionados(true)}>Marcar filtrados como pago</button>
         <button style={styles.botaoCinza} disabled={entradasFiltradas.length !== 1} onClick={()=>editar("entrada",entradasFiltradas[0])}>Editar registro filtrado</button>
         <button style={styles.botaoCinza} onClick={exportarEntradasFiltradas}>
-          Exportar Excel filtrado
+          {tituloExportacao} ({entradasFiltradas.length.toLocaleString("pt-BR")})
         </button>
       </div>
 

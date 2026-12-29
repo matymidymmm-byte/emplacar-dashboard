@@ -1,3 +1,4 @@
+import * as XLSX from "xlsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import Card from "../components/Card.jsx";
@@ -24,6 +25,24 @@ export default function Saidas({
   fimMes,
   importacao,
 }) {
+  function exportarTodasSaidas() {
+    if(!saidas.length){alert("Nenhuma saída para exportar.");return;}
+    const linhas=saidas.map(s=>({
+      "DIA SAÍDA":dataBR(s.data),
+      "FORMA DE PAGAMENTO SAÍDA":s.formaPagamento||"",
+      "CENTRO DE CUSTO":s.categoria||"",
+      "TIPO SAÍDA":s.tipoSaida||"",
+      CONTA:s.conta||"",
+      "VALOR SAÍDA":Number(s.valor||0),
+      OBSERVAÇÃO:s.observacao||"",
+      STATUS:s.status||"",
+    }));
+    const ws=XLSX.utils.json_to_sheet(linhas);
+    ws['!cols']=[{wch:14},{wch:27},{wch:24},{wch:25},{wch:40},{wch:18},{wch:55},{wch:16}];
+    for(let i=1;i<=linhas.length;i++){if(ws[`F${i+1}`])ws[`F${i+1}`].z='"R$" #,##0.00';}
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Saídas");
+    XLSX.writeFile(wb,"saidas-todas.xlsx");
+  }
   const [painel, setPainel] = useState("inicio");
   const formRef = useRef(null);
   const scrollAnteriorRef = useRef(0);
@@ -417,6 +436,10 @@ useEffect(() => {
         </Card>
       </div>
       <div><Card titulo="Saídas cadastradas">
+        <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:14}}>
+          <button type="button" style={styles.botao} disabled={!saidas.length} onClick={exportarTodasSaidas}>Exportar todas as saídas ({saidas.length.toLocaleString('pt-BR')})</button>
+          <span style={{fontSize:12}}>Inclui todo o histórico, independentemente do período ou dos filtros da tabela.</span>
+        </div>
           <Tabela
             aoFiltrar={setDadosFiltrados}
             colunas={[
